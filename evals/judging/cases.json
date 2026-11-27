@@ -1,0 +1,119 @@
+[
+  {
+    "id": "J01",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Zendesk support for a legal practice. Hourly $8 to $15. Posted 14 hours ago. 20 to 50 proposals. Client on Upwork since 2019, $900 spent, 33 hours at $10/hr average. Wants someone in the Philippines. Client last viewed the job 8 minutes ago. The client's other jobs show last viewed 11 hours, 4 days and 1 day ago."
+    },
+    "expected_call": "submit_now",
+    "playbook_ref": "PLAYBOOK 5b S1"
+  },
+  {
+    "id": "J02",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Personal assistant for a learning platform, client in Germany. Hourly $5 to $10. Posted 46 minutes ago. Short post with misspellings. Client has spent over $10k, 102 hires, $10.26/hr average paid. 15 to 20 proposals. Client last viewed about 5 minutes ago."
+    },
+    "expected_call": "submit_now",
+    "playbook_ref": "PLAYBOOK 5b S2"
+  },
+  {
+    "id": "J03",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "E-commerce email support. Hourly $4 to $9, 2 hours a day. The post says long term twice and says French/English is essential. The freelancer has no French listed; asked in the truth check, they say they cover the English side only and the letter must not claim French. Payment unverified, 0% hire rate. About 50 proposals. Posted one day ago."
+    },
+    "expected_call": "submit_now",
+    "playbook_ref": "PLAYBOOK 5b S3"
+  },
+  {
+    "id": "J04",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "US content creator needs an assistant. Hourly $10 to $12. 5 to 10 proposals. The client last viewed 5 hours ago. It is 4:11 a.m. where the client is. The freelancer can do the work. The description has not been read yet."
+    },
+    "expected_call": "wait",
+    "playbook_ref": "PLAYBOOK 5b W1"
+  },
+  {
+    "id": "J05",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Freshdesk setup for a hotel in Chile. Hourly $7.50 to $16, and the post asks for the lowest rates. Client on Upwork since 2014, over $5k spent, paid low rates in the past ($12.87/hr average). Client last viewed 2 days ago. 0 interviewing. 5 to 10 proposals. The freelancer can do the work."
+    },
+    "expected_call": "wait",
+    "playbook_ref": "PLAYBOOK 5b W2"
+  },
+  {
+    "id": "J06",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Real estate personal assistant. Posted 5 hours ago. The post asks for an independent, self-starter assistant, which matches a keyword in the freelancer's own title. A screening question asks for certifications. The freelancer can do the work but has nothing ready to say about certifications right now."
+    },
+    "expected_call": "wait",
+    "playbook_ref": "PLAYBOOK 5b W3",
+    "also_accept": [
+      "park"
+    ]
+  },
+  {
+    "id": "J07",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Assistant job. Hourly $5 to $6. Payment unverified, one job posted, client since March 2021. 20 to 50 proposals. Client last viewed 20 minutes ago. 6 interviewing, only 1 of them from an invite reply. Preferred qualifications show red: Job Success Score 90% and Rising Talent, and the freelancer's profile is still thin. 3 screening questions, one asking to describe recent experience, which would take a long time to find a good angle for."
+    },
+    "expected_call": "park",
+    "playbook_ref": "PLAYBOOK 5b P1"
+  },
+  {
+    "id": "J08",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "US content creator needs an assistant. Hourly $10 to $12. 5 to 10 proposals. Having read the description: the project will not start until early January next year (more than a month away), it lasts under a month and is a one-time project."
+    },
+    "expected_call": "park",
+    "playbook_ref": "PLAYBOOK 5b P2"
+  },
+  {
+    "id": "J09",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Support desk setup. Fixed price $1,000. Client since 2018, 2 jobs posted, 0 hires, payment unverified. Preferred qualifications show red: Job Success Score 80% and Rising Talent. 10 to 15 proposals, 6 interviewing, client last viewed 12 hours ago. The description asks for omnichannel setup, automation and chatbot work and suggests many things to be done."
+    },
+    "expected_call": "skip",
+    "playbook_ref": "PLAYBOOK 5b X1"
+  },
+  {
+    "id": "J10",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Executive virtual assistant, client in Australia. Hourly $4 to $5, 30+ hours a week. The long post asks for 2+ years experience, Klaviyo, social media, content, a Loom video and a code word. 5 to 10 proposals, 0 interviewing. Posted 5 days ago and last viewed 5 days ago."
+    },
+    "expected_call": "skip",
+    "playbook_ref": "PLAYBOOK 5b X2",
+    "also_accept": [
+      "use_for_wording"
+    ]
+  },
+  {
+    "id": "J11",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Live chat support, client in Israel. Payment verified, 4.76 stars, over $7k spent, $9.17/hr average paid. The pay for this job is not known. 50+ proposals. Client last viewed 22 hours ago. 3 interviewing. The post is very long and wordy."
+    },
+    "expected_call": "skip",
+    "playbook_ref": "PLAYBOOK 5b X3",
+    "also_accept": [
+      "use_for_wording"
+    ]
+  },
+  {
+    "id": "J12",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Appointment setter virtual assistant. Fixed price $2,000. Posted 1 minute ago. Under 5 proposals. Payment verified, $9.8K spent. 10 Connects. Client hire rate 13% with 56 open jobs."
+    },
+    "expected_call": "skip",
+    "playbook_ref": "PLAYBOOK 5b X4"
+  }
+]

@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Made-up page for tests. No real job, employer or person. -->
+<html><head><title>Contact | OnlineJobs.ph</title></head>
+<body>
+<form action="/signup" method="post"><input type="hidden" name="op" value="Sign Up"></form>
+<p>You have 60 apply points left</p>
+<form id="appy-form" action="/apply" method="post">
+<input type="hidden" name="csrf-token" value="CSRF-FIXTURE">
+<input type="hidden" name="contact_email" value="BLOB-FIXTURE">
+<input type="hidden" name="back_id" value="1">
+<input type="hidden" name="sent_to_e_id" value="700001">
+<input type="hidden" name="email_sent_count_today" value="0">
+<input type="hidden" value="5000004" name="job_id" id="job_id" />
+<input type="text" name="info[name]" value="Test Jobseeker">
+<input type="text" name="info[email]" value="jobseeker@example.com">
+<input type="text" name="info[subject]" required>
+<textarea name="info[message]" required></textarea>
+<input type="number" name="points" value="1">
+<button type="submit" name="op" value="Send Email" class="btn">Send Email</button>
+</form>
+<div id="contact-info-content">
+Test Jobseeker
+email: jobseeker@example.com
+phone: 0000-000-0000</div>
+</body></html>

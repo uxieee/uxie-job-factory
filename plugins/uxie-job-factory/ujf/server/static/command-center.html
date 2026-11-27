@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="same-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Command Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bank:#0E5C4A; --bank-deep:#0A4739; --bank-ink:#E8F2EE; --bank-soft:#A9CDBF;
+  --tint:#CFE3DA; --ground:#E6F0EB; --sheet:#FFFFFF; --rule:#B5CCC1; --rule-soft:#DCE8E2;
+  --ink:#26292B; --soft:#56625D; --faint:#64706B;
+  --stamp:#8E2C4D; --stamp-tint:#F6E6EC;
+  --ok:#1D6B3A; --warm:#8A5A00; --warm-tint:#FBF0D9; --danger:#A3261D; --danger-tint:#FBE7E5;
+  --sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist",system-ui,sans-serif;
+  --r:6px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--ground)}
+body{font-variant-numeric:tabular-nums;font-family:var(--sans);color:var(--ink);background:var(--ground);font-size:14px;line-height:1.45;min-width:1100px}
+td.r,td.date,td.money,td.bal,.funnel .n,.stage b{font-variant-numeric:tabular-nums}
+::selection{background:var(--tint);color:var(--bank-deep)}
+:focus-visible{outline:2px solid var(--bank);outline-offset:2px;border-radius:3px}
+*{scrollbar-color:var(--rule) transparent;scrollbar-width:thin}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+svg{flex:none}
+.mono{font-family:var(--mono)}
+
+.app{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh}
+.rail{background:var(--sheet);color:var(--ink);border-right:1px solid var(--rule-soft);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14.5px;letter-spacing:-.01em;padding:0 8px 26px;line-height:1.25}
+.brand-mark{flex:none;width:28px;height:28px;border-radius:7px;background:var(--bank);display:grid;place-items:center}
+.rail nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;color:var(--soft);font-weight:500;text-decoration:none;font-size:14px;margin-bottom:2px}
+.rail nav a:hover{color:var(--ink);background:var(--ground)}
+.rail nav a[aria-current="page"]{background:var(--ground);color:var(--bank);font-weight:600}
+.rail .foot{margin-top:auto;font-size:12.5px;color:var(--faint);padding:0 8px;line-height:1.5}
+.rail .foot .live{display:inline-flex;align-items:center;gap:7px;cursor:help}
+.rail .foot .live i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.rail .foot strong{color:var(--ink);font-weight:600}
+.rail .foot button{display:block;margin-top:6px;color:var(--bank);text-decoration:underline;text-underline-offset:3px;font-size:12.5px}
+
+main{padding:26px 28px 48px;min-width:0}
+.pagehead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.pagehead h1{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.pagehead p{color:var(--soft);font-size:13px}
+
+.top{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:16px}
+.box{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:20px 22px}
+.box h2,.lbl{font-size:13px;font-weight:500;color:var(--soft);margin-bottom:6px;letter-spacing:0}
+.cents{font-size:.5em;font-weight:500;color:var(--faint);letter-spacing:0;margin-left:1px;vertical-align:.62em}
+.delta{margin-top:8px}
+.delta .behind{font-size:13.5px}
+.figline{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
+.figline .big{font-size:30px;font-weight:600;letter-spacing:-.025em;line-height:1.1}
+.figline .sm{font-size:13px;color:var(--soft)}
+.balance .figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.balance .amt{font-weight:600;font-size:46px;letter-spacing:-.03em;line-height:1}
+.balance .of{font-size:15px;color:var(--soft)}
+.verdict{display:inline-block;margin-right:6px;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--warm-tint);color:var(--warm)}
+.verdict.on{background:#E1F1E7;color:var(--ok)}
+.track{height:10px;background:var(--tint);border-radius:999px;margin:16px 0 12px;position:relative;overflow:hidden}
+.track i{position:absolute;inset:0 auto 0 0;background:var(--bank);border-radius:999px;transition:width .6s cubic-bezier(.16,1,.3,1)}
+.balance p{color:var(--soft);font-size:13.5px;max-width:58ch}
+.balance p b{color:var(--ink)}
+
+.funnel{display:grid;grid-template-columns:78px auto 1fr;align-items:center;column-gap:14px;row-gap:10px}
+.units{display:flex;flex-wrap:wrap;gap:3px;max-width:232px}
+.u{width:12px;height:12px;border-radius:2px;background:var(--bank)}
+.u.off{background:none;box-shadow:inset 0 0 0 1.5px var(--rule)}
+.u.weak{background:var(--stamp)}
+.u.weak.off{background:none;box-shadow:inset 0 0 0 1.5px #D7B3C1}
+.funnel .lab.weak{color:var(--stamp);font-weight:700}
+.funnel .nr{font-size:13px;white-space:nowrap;color:var(--soft)}
+.funnel .nr b{color:var(--ink);font-family:var(--mono);font-size:14px;margin-right:6px}
+.funnel .nr.weak{color:var(--stamp);font-weight:700}
+.behind{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:15px;color:var(--danger)}
+.behind.on{color:var(--ok)}
+.goalbar{display:block;width:100%;margin:14px 0 4px;overflow:visible}
+.seg{display:flex;gap:2px;margin:8px 0 6px}
+.seg i{flex:1;height:8px;background:var(--tint)}
+.seg i:first-child{border-radius:2px 0 0 2px}.seg i:last-child{border-radius:0 2px 2px 0}
+.seg i.on{background:var(--bank)}
+.seg i.hot{background:var(--warm)}
+.ladder{position:relative;display:flex;justify-content:space-between;margin:8px 0 6px;font-size:12.5px;color:var(--soft)}
+.ladder::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--rule)}
+.ladder span{position:relative;background:var(--sheet);padding:0 5px}
+.ladder span:first-child{padding-left:0}.ladder span:last-child{padding-right:0}
+.ladder .now{color:var(--ink);font-weight:700}
+.ladder .next{color:var(--bank);font-weight:700}
+.statusx{display:inline-flex;align-items:center;gap:7px;font-size:13px}
+.statusx.hired{color:var(--ok);font-weight:700}
+.statusx.dead{color:var(--faint)}
+.funnel .lab{font-size:13px}
+.funnel .bar{height:11px;border-radius:3px;background:var(--bank);transition:width .6s cubic-bezier(.16,1,.3,1)}
+.funnel .bar.zero{background:none;border-left:2px solid var(--rule)}
+.funnel .n{font-weight:700;text-align:right}
+.funnel .conv{grid-column:2/4;font-size:12.5px;color:var(--faint);padding:2px 0 3px 2px}
+.funnel .conv.weak{color:var(--stamp);font-weight:700}
+.funnel .bar.weak{background:var(--stamp)}
+.funnel-note{margin-top:6px;font-size:12.5px;color:var(--faint);cursor:help;width:max-content;text-decoration:underline dotted var(--rule);text-underline-offset:3px}
+
+.fix{display:flex;flex-direction:column}
+.fix .what{font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.015em;margin:2px 0 8px;color:var(--ink);max-width:16ch;cursor:help}
+.fix p{font-size:13.5px;color:var(--soft);max-width:40ch}
+.fixunits{display:block;margin:2px 0 14px}
+.fixrate{display:flex;align-items:baseline;gap:8px}
+.fixrate .big{font-size:30px;font-weight:600;letter-spacing:-.03em;line-height:1.1;color:var(--stamp)}
+.fixrate .lbl{font-size:13px;color:var(--soft)}
+.fixbar{position:relative;height:10px;background:var(--tint);border-radius:5px;margin:30px 0 0}
+.fixbar i{position:absolute;left:0;top:0;bottom:0;background:var(--stamp);border-radius:5px}
+.fixbar b{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink);transform:translateX(-1px)}
+.fixbar span{position:absolute;bottom:17px;transform:translateX(-50%);font-size:12px;color:var(--ink);white-space:nowrap}
+.fixbar span strong{font-weight:600}
+.fixunits .units{gap:4px}
+.fixunits .u{width:16px;height:16px;border-radius:3px}
+.fixunits b{color:var(--stamp);font-size:15px;font-weight:700}
+.fix .cmd{margin-top:auto;padding-top:14px;display:flex;align-items:center;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;padding:8px 13px;border-radius:var(--r);border:1.5px solid var(--bank);color:var(--bank)}
+.btn:hover{background:var(--ground)}
+.fix code{font-family:var(--mono);font-size:13px;background:var(--ground);padding:2px 6px;border-radius:4px;white-space:nowrap}
+.copied{font-size:12.5px;color:var(--ok);opacity:0;transition:opacity .2s}
+.copied.show{opacity:1}
+
+.strip{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;background:var(--sheet);border:1px solid var(--rule);border-radius:8px}
+.strip .meter{padding:16px 20px 14px;border-right:1px solid var(--rule-soft);cursor:help}
+.strip .meter:last-child{border-right:0}
+.meter{font-size:13px;color:var(--soft)}
+.meter .ml{display:block}
+.meter .mv{display:block;color:var(--ink);font-weight:600;font-size:22px;letter-spacing:-.02em;line-height:1.2;margin:2px 0 4px}
+.meter .mv span{font-size:13px;font-weight:400;color:var(--soft);letter-spacing:0}
+.meter .m{height:6px;background:var(--tint);border-radius:3px;margin:7px 0 4px;overflow:hidden}
+.meter .m i{display:block;height:100%;background:var(--bank);border-radius:3px}
+.meter .m i.hot{background:var(--warm)}
+.meter small{display:block;font-size:12.5px;color:var(--faint);margin-top:4px}
+.meter .m+small{margin-top:0}
+
+.sheet{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.tablewrap{overflow-x:auto}
+.stages{display:flex;border-bottom:1px solid var(--rule);padding:0 8px;overflow-x:auto}
+.stage{display:flex;align-items:baseline;gap:7px;padding:13px 12px 11px;font-size:13.5px;color:var(--soft);border-bottom:2.5px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.stage b{font-family:var(--mono);font-size:14px;color:var(--ink)}
+.stage.empty,.stage.empty b{color:var(--faint)}
+.stage[aria-pressed="true"]{color:var(--bank-deep);font-weight:700;border-bottom-color:var(--bank)}
+.stage:hover{color:var(--ink)}
+.tools{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--rule-soft)}
+.search{display:flex;align-items:center;gap:8px;border:1px solid var(--rule);border-radius:var(--r);padding:6px 10px;width:260px;color:var(--faint)}
+.search input{border:0;outline:0;background:none;width:100%;color:var(--ink)}
+.search:focus-within{border-color:var(--bank);box-shadow:0 0 0 3px rgba(14,92,74,.12)}
+.chipsel{display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--rule);border-radius:999px;padding:5px 6px 5px 11px;color:var(--soft)}
+.chipsel select{border:0;background:none;font-weight:700;color:var(--ink);outline:0;padding-right:2px}
+.chipsel.active{border-color:var(--bank);background:var(--ground)}
+.clear{font-size:13px;color:var(--bank);text-decoration:underline;text-underline-offset:3px;margin-left:4px}
+.count{margin-left:auto;font-size:12.5px;color:var(--faint)}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px;table-layout:fixed;min-width:1120px}
+thead th{position:sticky;top:0;background:#F3F8F5;text-align:left;font-size:12.5px;font-weight:700;color:var(--soft);padding:0;border-bottom:1px solid var(--rule);white-space:nowrap}
+thead th button,thead th span.h{display:flex;align-items:center;gap:5px;width:100%;padding:9px 8px;text-align:inherit;font-weight:700}
+thead th.r button,thead th.r span.h{justify-content:flex-end}
+thead th button:hover{color:var(--ink)}
+thead th .pen{color:var(--bank)}
+thead th[aria-sort] button{color:var(--bank-deep)}
+tbody td{padding:0 8px;height:40px;border-bottom:1px solid var(--rule-soft);white-space:nowrap}
+tbody tr:hover td{background:#F8FBF9}
+td.r{text-align:right}
+td.date{font-family:var(--mono);font-size:13px;color:var(--soft)}
+td.job{overflow:hidden;text-overflow:ellipsis}
+td.job a{color:var(--ink);text-decoration:none}
+td.job a:hover{text-decoration:underline;text-underline-offset:3px}
+td.site{font-size:12.5px;color:var(--soft)}
+.sitetag{display:inline-block;width:26px;text-align:center;font-size:10.5px;font-weight:700;color:var(--soft);border:1px solid var(--rule);border-radius:3px;margin-right:8px;line-height:16px;vertical-align:1px}
+td.money{font-family:var(--mono)}
+td.bal{font-family:var(--mono);font-weight:700;color:var(--bank)}
+td.bal .carry{font-weight:400;color:var(--soft)}
+td.bal.flash{animation:post .9s cubic-bezier(.16,1,.3,1)}
+@keyframes post{0%{background:var(--tint)}100%{background:transparent}}
+.call{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:1.3}
+.call::before{content:"";width:3px;height:13px;border-radius:1px;background:currentColor}
+.call.go{color:var(--ok)}.call.wait{color:var(--warm)}.call.park{color:#3D5F8A}.call.skip{color:var(--faint)}.call.wording{color:var(--faint)}[hidden]{display:none!important}.call.scam{color:var(--danger)}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--ground);color:var(--soft)}
+.status.active{background:var(--warm-tint);color:var(--warm)}
+.status.hired{background:#E1F1E7;color:var(--ok)}
+.status.dead{background:#EEF0EF;color:var(--faint)}
+.stamp{display:inline-block;margin-left:8px;border:2px solid var(--stamp);color:var(--stamp);font-weight:700;font-size:10.5px;letter-spacing:.06em;padding:0 5px;border-radius:3px;transform:rotate(-7deg);vertical-align:middle}
+.stamp.land{animation:land .55s cubic-bezier(.16,1,.3,1)}
+@keyframes land{0%{transform:rotate(-7deg) scale(1.9);opacity:0}60%{opacity:1}100%{transform:rotate(-7deg) scale(1)}}
+td.ed{cursor:text;position:relative}
+td.ed:hover{box-shadow:inset 0 0 0 1px var(--rule)}
+td.ed:focus-visible{outline:2px solid var(--bank);outline-offset:-2px}
+td.ed.editing{box-shadow:inset 0 0 0 2px var(--bank);background:#fff;padding:0 4px}
+td.ed input,td.ed select{width:100%;height:32px;border:0;outline:0;background:transparent;padding:0 8px}
+td.ed.note{overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+td.ed.note.editing{overflow:visible}
+td.ed.note.editing input{position:absolute;right:-2px;left:auto;top:3px;width:max(calc(100% + 4px),420px);height:34px;background:#fff;border:2px solid var(--bank);border-radius:4px;box-shadow:0 6px 18px rgba(20,30,26,.16);z-index:5}
+td.ed.note:empty::after{content:"Add note";color:var(--faint);font-style:italic}
+tr.gone td{color:var(--faint)}
+tr.gone td.job a{color:var(--faint);text-decoration:line-through}
+tr.group td{background:#F3F8F5;font-size:12.5px;font-weight:700;color:var(--soft);height:34px}
+tr.group button{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.empty-row td{height:90px;text-align:center;color:var(--soft)}
+
+.chart{margin-top:22px}
+.chart .box{padding-bottom:16px}
+.charthead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.charthead p{font-size:13px;color:var(--soft)}
+.legend{display:flex;gap:16px;font-size:12.5px;color:var(--soft)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;background:var(--bank)}
+.legend svg{display:block}
+.legend i.need{background:var(--warm)}
+svg text{font-family:var(--sans)}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:#fff;border-radius:8px;padding:10px 14px;font-size:13.5px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 24px rgba(20,30,26,.22);transition:opacity .2s,transform .3s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{color:var(--bank-soft);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* wide screens: scale the whole tool up */
+:root{--z:1}
+@media (min-width:2400px){:root{--z:1.05}}
+body{zoom:var(--z)}
+.rail{height:calc(100vh / var(--z))}
+.view[hidden]{display:none}
+.overall{font-size:15px;color:var(--soft);margin:-4px 0 16px;max-width:110ch;line-height:1.55}
+.early{font-size:12.5px;font-weight:600;color:var(--warm);cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.overall b{color:var(--ink);font-family:var(--mono);font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--sheet);border:1px solid var(--rule);border-radius:8px;margin-bottom:16px}
+.fig{padding:16px 22px;border-right:1px solid var(--rule-soft)}
+.fig:last-child{border-right:0}
+.fig{cursor:help}
+.fig .l{font-size:13px;color:var(--soft);text-decoration:underline dotted var(--rule);text-underline-offset:3px}
+.fig:hover .l{color:var(--ink)}
+.fig .v{font-weight:600;font-size:30px;letter-spacing:-.03em;margin-top:2px;line-height:1.15}
+.fig .s{font-size:12.5px;color:var(--faint);margin-top:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cbox{background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:18px 22px 14px}
+.cbox .chead{display:flex;justify-content:space-between;align-items:baseline}
+.cbox h2{font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-.005em;margin-bottom:4px}
+.cbox .take{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;cursor:help;width:max-content;max-width:100%}
+.cbox .take .cv{font-size:30px;font-weight:600;letter-spacing:-.03em;line-height:1.15;color:var(--ink)}
+.cbox .take .cs{font-size:13px;color:var(--soft)}
+.cbox .take .up{color:var(--ok)}.cbox .take .dn{color:var(--danger)}
+.cbox svg{display:block;width:100%;overflow:visible}
+.cbox details{margin-top:6px;font-size:12.5px;color:var(--soft)}
+.cbox summary{cursor:pointer;color:var(--bank);font-weight:700;width:max-content}
+.cbox details table{margin-top:8px;min-width:0;table-layout:auto;font-size:12.5px}
+.cbox details td,.cbox details th{height:auto;padding:4px 10px 4px 0;position:static;background:none;border-bottom:1px solid var(--rule-soft)}
+.key{display:flex;gap:16px;font-size:12.5px;color:var(--soft);margin-bottom:6px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:#fff;font-size:12.5px;line-height:1.4;padding:7px 10px;border-radius:6px;box-shadow:0 6px 18px rgba(20,30,26,.2);opacity:0;transition:opacity .12s;max-width:260px}
+.tip.show{opacity:1}
+.tip b{font-weight:700}
+.hit{cursor:default}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1180px}
+.settings .box h2{font-size:15px;color:var(--ink);margin-bottom:4px}
+.settings .box > p{font-size:13px;color:var(--soft);margin-bottom:14px}
+.field{display:grid;grid-template-columns:200px 1fr;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--rule-soft);font-size:14px}
+.field input[type=number],.field input[type=date],.field input[type=text]{border:1px solid var(--rule);border-radius:var(--r);padding:7px 10px;width:100%;max-width:240px;background:#fff}
+.field input:focus{outline:0;border-color:var(--bank);box-shadow:0 0 0 3px rgba(14,92,74,.12)}
+.field small{display:block;color:var(--soft);font-size:12.5px}
+.checks{display:flex;gap:16px}
+.checks label{display:inline-flex;gap:6px;align-items:center}
+input[type=checkbox]{accent-color:var(--bank);width:15px;height:15px}
+.terms{display:flex;flex-wrap:wrap;gap:6px}
+.term{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:var(--ground);border:1px solid var(--rule);border-radius:999px;padding:4px 6px 4px 11px}
+.term button{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:var(--soft)}
+.term button:hover{background:var(--tint);color:var(--ink)}
+.savebar{grid-column:1/3;display:flex;gap:10px;align-items:center}
+.btn.solid{background:var(--bank);color:#fff}
+.btn.solid:hover{background:var(--bank-deep)}
+.panel{position:fixed;top:0;right:0;height:calc(100vh / var(--z));width:480px;background:var(--sheet);border-left:1px solid var(--rule);box-shadow:-12px 0 32px rgba(20,30,26,.14);transform:translateX(105%);transition:transform .35s cubic-bezier(.16,1,.3,1);z-index:40;display:flex;flex-direction:column}
+.panel.open{transform:none}
+.panel header{padding:20px 24px 14px;border-bottom:1px solid var(--rule-soft)}
+.panel header .x{float:right;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;color:var(--soft)}
+.panel header .x:hover{background:var(--ground)}
+.panel h2{font-size:18px;line-height:1.3;padding-right:36px}
+.panel .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--soft)}
+.panel .body{padding:16px 24px 28px;overflow:auto}
+.panel h3{font-size:13px;font-weight:700;color:var(--soft);margin:16px 0 8px}
+.panel h3:first-child{margin-top:0}
+.panel ul{list-style:none;font-size:14px}
+.panel li{padding:5px 0 5px 18px;position:relative}
+.panel li::before{content:"";position:absolute;left:2px;top:12px;width:6px;height:6px;border-radius:50%;background:var(--bank)}
+.panel .sent{font-size:14px;line-height:1.55;background:var(--ground);border:1px solid var(--rule-soft);border-radius:6px;padding:12px 14px;white-space:pre-wrap}
+.panel .hist{font-size:13.5px}
+.panel .hist div{display:grid;grid-template-columns:70px 1fr;padding:5px 0;border-bottom:1px solid var(--rule-soft)}
+.panel .hist span:first-child{font-family:var(--mono);font-size:12.5px;color:var(--soft)}
+.panel a.out{display:inline-flex;align-items:center;gap:6px;margin-top:14px;color:var(--bank);font-weight:700;font-size:13.5px}
+@media (max-width:1280px){.top{grid-template-columns:1fr 1fr}.top .fix{grid-column:1/3}.strip{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FFFFFF" stroke-width="1.8"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg></span>Job Command Center</div>
+    <nav aria-label="Main">
+      <a href="#passbook" data-nav="passbook" aria-current="page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5"/></svg>Passbook</a>
+      <a href="#insights" data-nav="insights"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5"/></svg>Insights</a>
+      <a href="#settings" data-nav="settings"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4"/></svg>Settings</a>
+    </nav>
+    <div class="foot"><span class="live" id="live" tabindex="0"><i aria-hidden="true"></i>Running locally</span></div>
+  </aside>
+
+  <main>
+   <div class="view" id="v-passbook">
+    <div class="pagehead"><h1>Passbook</h1><p id="updated"></p></div>
+
+    <section class="top" aria-label="Summary">
+      <div class="box balance">
+        <h2 id="goalh">Earned toward your goal</h2>
+        <div class="figure"><span class="amt" id="earned"></span></div>
+        <div class="delta"><span class="behind" id="verdict" tabindex="0"></span></div>
+        <svg class="goalbar" id="goalbar" height="68" role="img" aria-label="Money earned against where you need to be today"></svg>
+        <svg class="goalbar" id="pacebars" height="70" role="img" aria-label="Your weekly pace against the pace you need"></svg>
+        <p id="pace" class="vh"></p>
+      </div>
+      <div class="box">
+        <h2>Reached this week</h2>
+        <div id="funnel"></div>
+        <div class="funnel-note" id="fnote" tabindex="0"></div>
+      </div>
+      <div class="box fix">
+        <h2>Fix this next</h2>
+        <p class="what" id="fixwhat" tabindex="0"></p>
+        <div class="fixunits" id="fixunits"></div>
+        <p id="fixwhy"></p>
+        <div class="cmd"><button class="btn" type="button" id="copycmd"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.2"/><path d="M2 9.5V2.8C2 2.4 2.4 2 2.8 2h6.7"/></svg>Copy <code id="fixcmd"></code></button><span class="copied" id="copied">Copied</span></div>
+      </div>
+    </section>
+
+    <section class="strip" aria-label="Budget and phase">
+      <div class="meter" id="m-conn" tabindex="0"><span class="ml">Connects this week</span><b class="mv"></b><div class="seg" aria-hidden="true"></div><small></small></div>
+      <div class="meter" id="m-ap" tabindex="0"><span class="ml">Apply Points</span><b class="mv"></b><div class="seg" aria-hidden="true"></div><small></small></div>
+      <div class="meter" id="m-phase" tabindex="0"><span class="ml">Phase</span><b class="mv"></b><div class="ladder"><span>First reviews</span><span>Earn</span></div><small id="phase"></small></div>
+      <div class="meter" id="m-rate" tabindex="0"><span class="ml">Rate</span><b class="mv"></b><div class="ladder"></div><small></small></div>
+    </section>
+
+    <section class="sheet" aria-label="Applications">
+      <div class="stages" role="toolbar" aria-label="Filter by status" id="stages"></div>
+      <div class="tools">
+        <label class="search"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="6" r="4.2"/><path d="m9.2 9.2 3 3"/></svg><input id="q" type="search" placeholder="Search jobs and notes" aria-label="Search jobs and notes"></label>
+        <span class="chipsel" id="sitechip">Site <select id="site" aria-label="Site"><option value="">any</option><option>Upwork</option><option>OnlineJobs</option></select></span>
+        <span class="chipsel" id="callchip">Call <select id="call" aria-label="Call"><option value="">any</option><option>Submit now</option><option>Wait</option><option>Park</option><option>Skip</option><option>Scam</option><option>Use for wording</option></select></span>
+        <button class="clear" id="clear" type="button" hidden>Clear filters</button>
+        <span class="count" id="count"></span>
+      </div>
+      <div class="tablewrap"><table>
+        <colgroup><col style="width:76px"><col><col style="width:54px"><col style="width:100px"><col style="width:56px"><col style="width:132px"><col style="width:84px"><col style="width:110px"><col style="width:180px"><col style="width:84px"></colgroup>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table></div>
+    </section>
+
+    <section class="chart" aria-label="Earnings by week">
+      <div class="box">
+        <div class="charthead"><div><h2 style="margin:0">Earnings toward your goal</h2><div class="figline"><span class="big" id="chartfig"></span><span class="sm">earned, 8 weeks projected</span></div></div>
+          <div class="legend"><span><i></i>Running total</span><span><svg width="16" height="4" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="#56625D" stroke-width="2" stroke-dasharray="4 3"/></svg>At your pace</span><span><i class="need"></i>Pace needed</span></div></div>
+        <svg id="chart" width="100%" height="230" role="img" aria-label="Running total of earnings by week, with your pace and the pace needed projected 8 weeks ahead"></svg>
+        <p id="unlinked" class="funnel-note" hidden></p>
+      </div>
+    </section>
+   </div>
+
+   <div class="view" id="v-insights" hidden>
+    <div class="pagehead"><h1>Insights</h1><p id="range"></p></div>
+    <section class="figs" id="figs" aria-label="Your numbers so far"></section>
+    <div class="grid2">
+      <section class="cbox"><div class="chead"><h2 id="h-week">Reply rate by week</h2><span id="e-week"></span></div><p class="take" id="t-week" tabindex="0"></p><svg id="c-week" height="220" role="img" aria-label="Reply rate by week"></svg><details><summary>Show the numbers</summary><table id="n-week"></table></details></section>
+      <section class="cbox"><div class="chead"><h2 id="h-score">Reply rate by job score</h2><span id="e-score"></span></div><p class="take" id="t-score" tabindex="0"></p><svg id="c-score" height="220" role="img" aria-label="Reply rate by job score band"></svg><details><summary>Show the numbers</summary><table id="n-score"></table></details></section>
+      <section class="cbox"><div class="chead"><h2 id="h-speed">Reply rate by how fast you applied</h2><span id="e-speed"></span></div><p class="take" id="t-speed" tabindex="0"></p><svg id="c-speed" height="220" role="img" aria-label="Reply rate by minutes after the job was posted"></svg><details><summary>Show the numbers</summary><table id="n-speed"></table></details></section>
+      <section class="cbox"><div class="chead"><h2 id="h-site">Upwork and OnlineJobs</h2><span id="e-site"></span></div><p class="take" id="t-site" tabindex="0"></p><svg id="c-site" height="196" role="img" aria-label="Rates compared between Upwork and OnlineJobs"></svg><details><summary>Show the numbers</summary><table id="n-site"></table></details></section>
+    </div>
+   </div>
+
+   <div class="view" id="v-settings" hidden>
+    <div class="pagehead"><h1>Settings</h1><p>Changes here are what the plugin uses for scoring and the scoreboard.</p></div>
+    <form class="settings" id="settingsform">
+      <div class="box"><h2>Your goal</h2><p>What the Passbook measures you against.</p>
+        <div class="field"><label for="s-goal">Goal amount (USD)</label><input id="s-goal" type="number" min="0" step="500"></div>
+        <div class="field"><label for="s-date">Reach it by</label><input id="s-date" type="date"></div>
+        <div class="field"><span>Counts toward the goal</span><div class="checks"><label><input type="checkbox" name="counted" value="upwork"> Upwork</label><label><input type="checkbox" name="counted" value="ojp"> OnlineJobs</label></div></div>
+      </div>
+      <div class="box"><h2>Your rate and time</h2><p>Used for bids, pace and the rate ladder.</p>
+        <div class="field"><label for="s-rate">Profile rate ($/hr)</label><input id="s-rate" type="number" min="3"></div>
+        <div class="field"><label for="s-next">Next rate step ($/hr)<small>Suggested after your next new client</small></label><input id="s-next" type="number" min="3"></div>
+        <div class="field"><label for="s-hours">Hours you can work a week</label><input id="s-hours" type="number" min="1"></div>
+        <div class="field"><label for="s-phase">First 4.5+ review (date)<small>Leave empty if no client has rated you 4.5 or higher yet</small></label><input id="s-phase" type="date"></div>
+      </div>
+      <div class="box"><h2>Budgets</h2><p>The plugin warns you before you go over.</p>
+        <div class="field"><label for="s-connects">Connects per week</label><input id="s-connects" type="number" min="0"></div>
+        <div class="field"><label for="s-ap">Apply Points per application<small>OnlineJobs shows employers this number</small></label><input id="s-ap" type="number" min="1"></div>
+      </div>
+      <div class="box"><h2>Search words</h2><p>A rotating handful is used on each <code class="mono">/check-jobs</code>.</p>
+        <div class="terms" id="terms"></div>
+        <div class="field" style="border-top:0"><label for="s-term">Add a word or phrase</label><input id="s-term" type="text" placeholder="e.g. Make.com automation"></div>
+      </div>
+      <div class="box"><h2>Page size</h2><p>How big the command center looks on this screen.</p>
+        <div class="field"><span>Size</span><div class="checks" role="radiogroup" aria-label="Page size"><label><input type="radio" name="size" value="0.9"> Smaller</label><label><input type="radio" name="size" value="1" checked> Default</label><label><input type="radio" name="size" value="1.12"> Larger</label></div></div>
+      </div>
+      <div class="savebar"><button class="btn solid" type="submit">Save settings</button><span class="copied" id="saved">Saved. The plugin uses these from the next command.</span></div>
+    </form>
+   </div>
+  </main>
+</div>
+<aside class="panel" id="panel" aria-hidden="true" aria-label="Application details"><header><button class="x" type="button" id="panelx" aria-label="Close details"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3l8 8M11 3l-8 8"/></svg></button><h2 id="p-title"></h2><div class="meta" id="p-meta"></div></header><div class="body" id="p-body"></div></aside>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastmsg"></span><button type="button" id="undo">Undo</button></div>
+
+<script>
+const STAGES=['Sent','Viewed','Replied','Interview','Hired'];
+const OJP_STATUSES=['Sent','Replied','Interview','Hired','Dead'];
+const CALLS={submit_now:'Submit now',wait:'Wait',park:'Park',skip:'Skip',scam:'Scam',use_for_wording:'Use for wording'};
+const CALL_CLASS={'Submit now':'go','Wait':'wait','Park':'park','Skip':'skip','Scam':'scam','Use for wording':'wording'};
+const SITES={upwork:'Upwork',ojp:'OnlineJobs'};
+let S=null, rows=[];
+let view={stage:'All',q:'',site:'',call:'',sort:{key:'date',dir:-1},showGone:false};
+let lastUndo=null, stampFor=null;
+const $=s=>document.querySelector(s);
+/* everything that came from a job post, a message or the user goes through esc() before innerHTML */
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
+const money2=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const day=d=>new Date(d+'T00:00');
+const shortDate=d=>day(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const monthYear=d=>day(d).toLocaleDateString('en-US',{month:'short',year:'numeric'});
+const fmtDate=d=>d?shortDate(d).toUpperCase():'';
+const targetLabel=()=>S.settings.goal_target_date?monthYear(S.settings.goal_target_date):'your target';
+const rank=s=>STAGES.indexOf(s);
+const isGone=r=>['Dead','Not sent'].includes(r.status)||['Skip','Scam'].includes(r.call);
+
+/* ---------- data ---------- */
+/* score and cost are shown without esc(), so only finite numbers get through */
+const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+function toRow(r,i){const cost=num(r.cost);return {i,id:r.id,date:r.date||'',site:SITES[r.site]||esc(r.site),job:r.label||'Unnamed job',score:num(r.score),call:CALLS[r.call]||'',
+  cost:cost===null?'':cost+(r.cost_unit==='ap'?' AP':' C'),status:r.status,credit:r.earned||0,bal:r.running_balance,note:r.notes||'',follow:r.follow_up||'',
+  stamp:r.posted_stamp,ro:new Set(r.readonly_fields),link:r.link,reasons:r.reasons||'',subject:r.subject,text:r.text_sent,history:r.history}}
+async function api(path,options){
+  let res;try{res=await fetch(path,options)}catch(e){throw new Error('The command center stopped. Run /scoreboard to start it again.')}
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.error||'The command center could not do that.');
+  return data}
+const post=(path,body)=>api(path+'?t='+encodeURIComponent(window.UJF_TOKEN),{method:'POST',headers:{'Content-Type':'application/json','X-UJF-Token':window.UJF_TOKEN},body:JSON.stringify(body)});
+async function load(){S=await api('/api/state?t='+encodeURIComponent(window.UJF_TOKEN));rows=S.rows.map(toRow);render()}
+
+/* ---------- passbook ---------- */
+function updated(){const at=S.snapshot_taken_at;
+  if(!at){$('#updated').textContent='No snapshot yet. Run /scoreboard';return}
+  const d=new Date(at),time=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  $('#updated').textContent='Updated '+(d.toDateString()===new Date().toDateString()?time:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+time)}
+function summary(){
+  const g=S.goal,earned=g.earned,net=g.basis==='net';
+  const pace=earned===null?null:Math.round(g.pace),need=g.needed;
+  $('#goalh').textContent=`Earned toward your ${money(g.amount)} goal`+(net?' (after fees)':'');
+  if(earned===null)$('#earned').textContent='No data';
+  else{const [i,c]=money2(earned).split('.');$('#earned').innerHTML='$'+i+'<span class="cents">.'+c+'</span>'}
+  const behind=g.behind_weeks,v=$('#verdict'),T=targetLabel();
+  const tri=d=>`<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
+  if(earned===null){v.textContent='Run /scoreboard to pull your earnings';v.className='behind'}
+  else if(!S.settings.goal_target_date){v.textContent='No target date set';v.className='behind'}
+  else if(behind===null){v.textContent='No pace yet';v.className='behind'}
+  else if(behind<=0){v.innerHTML=tri('M6 1.5 11 9.5H1z')+' On pace for '+T;v.className='behind on'}
+  else{v.innerHTML=tri('M6 10.5 1 2.5h10z')+' '+behind+' weeks behind your '+T+' target';v.className='behind'}
+  goalBar(earned);
+  const projTxt=g.projected?monthYear(g.projected):'not yet';
+  const counted=S.settings.sites_counted.map(s=>SITES[s]);
+  const countedTxt=counted.length>1?counted.join(' and ')+' count toward this goal.':'Only '+counted[0]+' counts toward this goal.';
+  const basisTxt=net?'Counted after fees.':'Counted gross, before fees.';
+  $('#pace').innerHTML=earned===null?`${countedTxt}<br>${basisTxt}`:`At <b>${money(pace)} a week</b> you reach ${money(g.amount)} in <b>${projTxt}</b>.<br>${need===null?'':`To reach it by ${T} you need <b>${money(need)} a week</b>.<br>`}${countedTxt}<br>${basisTxt}`;
+  paceBars(pace,need,projTxt);
+  v.style.cursor='help';tip1(v,()=>$('#pace').innerHTML);
+  tip1($('#earned'),earned===null?'Nothing pulled yet. Run /scoreboard.':`<b>$${money2(earned)}</b> earned so far.<br>${basisTxt}`);
+}
+function paceBars(pace,need,projTxt){const svg=$('#pacebars');if(pace===null){svg.innerHTML='';return}const W=svg.clientWidth||400,L=84,R=104,bw=W-L-R,max=Math.max(pace,need||0,1),G=money(S.goal.amount),T=targetLabel();
+  const rows=[['Your pace',pace,'#0E5C4A',`At <b>${money(Math.round(pace))} a week</b> you reach ${G} in <b>${projTxt}</b>`]];
+  if(need!==null)rows.push(['Needed',need,'#9DBFB1',`<b>${money(need)} a week</b> reaches ${G} by your <b>${T}</b> target`]);
+  let g=`<line x1="0" x2="${W}" y1="0.5" y2="0.5" stroke="#DCE8E2"/>`;
+  rows.forEach(([lab,v,c],i)=>{const y=24+i*32;
+    g+=`<text x="0" y="${y+4.5}" font-size="13" fill="#56625D">${lab}</text>`;
+    g+=`<rect x="${L}" y="${y-6}" width="${bw}" height="12" rx="6" fill="#EEF4F1"/><rect x="${L}" y="${y-6}" width="${Math.max(12,bw*v/max)}" height="12" rx="6" fill="${c}"/>`;
+    g+=`<text x="${W}" y="${y+4.5}" font-size="13.5" text-anchor="end" fill="#26292B"><tspan font-weight="600">$${Math.round(v).toLocaleString()}</tspan><tspan fill="#56625D"> a week</tspan></text>`;
+    g+=`<rect class="hit" data-i="${i}" x="0" y="${y-16}" width="${W}" height="32" fill="transparent"/>`});
+  svg.innerHTML=g;svg.querySelectorAll('.hit').forEach(el=>tipOn(el,rows[+el.dataset.i][3]))}
+function goalBar(earned){const svg=$('#goalbar');if(earned===null){svg.innerHTML='';return}const W=svg.clientWidth||400,GOAL=S.goal.amount,mark=S.goal.should_by_today,T=targetLabel();
+  const should=mark||0,x=v=>W*Math.min(1,v/GOAL),y=30,h=14,behind=mark!==null&&earned<should;
+  const sx=x(should),anc=sx<W*.3?'start':sx>W*.7?'end':'middle',lx=anc==='start'?Math.max(0,sx-6):sx;
+  let g=`<defs><pattern id="gap" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#F6E3E1"/><line x1="0" y1="0" x2="0" y2="6" stroke="#A3261D" stroke-width="2" opacity=".45"/></pattern></defs>`;
+  g+=`<rect x="0" y="${y}" width="${W}" height="${h}" rx="7" fill="#CFE3DA"/>`;
+  if(behind)g+=`<rect x="${x(earned)}" y="${y}" width="${sx-x(earned)}" height="${h}" fill="url(#gap)"/>`;
+  g+=`<rect x="0" y="${y}" width="${Math.max(h,x(earned))}" height="${h}" rx="7" fill="#0E5C4A"/>`;
+  if(mark!==null){
+  g+=`<line x1="${sx}" x2="${sx}" y1="${y-8}" y2="${y+h+8}" stroke="#26292B" stroke-width="2"/>`;
+  g+=`<text x="${lx}" y="${y-14}" font-size="12.5" fill="#56625D" text-anchor="${anc}"><tspan font-weight="700" fill="#26292B">$${should.toLocaleString()}</tspan> needed by today</text>`;
+  g+=behind?`<text x="0" y="${y+h+22}" font-size="12.5" fill="#A3261D" font-weight="600">$${(should-Math.round(earned)).toLocaleString()} short</text>`:`<text x="0" y="${y+h+22}" font-size="12.5" fill="#1D6B3A" font-weight="600">Ahead of today's mark</text>`}
+  g+=`<text x="${W}" y="${y+h+22}" font-size="12.5" fill="#56625D" text-anchor="end">${money(GOAL)}</text>`;
+  g+=`<rect class="hit" x="0" y="0" width="${W}" height="68" fill="transparent"/>`;
+  svg.innerHTML=g;tipOn(svg.querySelector('.hit'),`<b>$${Math.round(earned).toLocaleString()}</b> earned of ${money(GOAL)}${mark===null?'':`<br><b>$${should.toLocaleString()}</b> is where a straight line to ${T} puts you today`}${behind?`<br>You are <b>$${(should-Math.round(earned)).toLocaleString()} short</b> of that mark`:''}`)}
+function funnelSvg(c,weakest){const box=$('#funnel');box.innerHTML='<svg id="fsvg" role="img" aria-label="How many applications reached each step this week"></svg>';
+  const svg=$('#fsvg'),W=box.clientWidth||320,H=184;svg.setAttribute('height',H);svg.style.cssText='display:block;width:100%;height:'+H+'px;overflow:visible;margin-top:8px';
+  const n=c.length,slot=W/n,bw=Math.min(40,slot*.42),top=26,ah=104,mid=top+ah/2,hh=i=>c[0]?Math.max(3,ah*c[i]/c[0]):3,cx=i=>slot*i+slot/2;
+  let g='';
+  for(let i=0;i<n-1;i++){const a=cx(i)+bw/2,b=cx(i+1)-bw/2,wk=i+1===weakest;
+    g+=`<path d="M${a} ${mid-hh(i)/2}L${b} ${mid-hh(i+1)/2}L${b} ${mid+hh(i+1)/2}L${a} ${mid+hh(i)/2}Z" fill="${wk?'#F0DCE3':'#E1EDE7'}"/>`}
+  for(let i=0;i<n;i++){const wk=i===weakest,rate=i&&c[i-1]?Math.round(c[i]/c[i-1]*100):null;
+    g+=`<rect x="${cx(i)-bw/2}" y="${mid-hh(i)/2}" width="${bw}" height="${hh(i)}" rx="3" fill="${wk?'#8E2C4D':'#0E5C4A'}"/>`;
+    g+=`<text x="${cx(i)}" y="13" font-size="12.5" text-anchor="middle" fill="${wk?'#8E2C4D':'#56625D'}" font-weight="${wk?700:400}">${STAGES[i]}</text>`;
+    g+=`<text x="${cx(i)}" y="${top+ah+30}" font-size="22" text-anchor="middle" fill="#26292B" font-weight="600">${c[i]}</text>`;
+    if(wk&&rate!==null)g+=`<text x="${cx(i)}" y="${top+ah+48}" font-size="12.5" text-anchor="middle" fill="#8E2C4D" font-weight="700">${rate}%</text>`;
+    g+=`<rect class="hit" data-i="${i}" x="${slot*i}" y="0" width="${slot}" height="${H}" fill="transparent"/>`}
+  svg.innerHTML=g;svg.querySelectorAll('.hit').forEach(el=>{const i=+el.dataset.i;tipOn(el,i===0?`<b>${c[0]} application${c[0]===1?'':'s'}</b> reached sent or further this week`:`<b>${c[i]} reached ${STAGES[i].toLowerCase()}</b><br>${c[i-1]?Math.round(c[i]/c[i-1]*100):0}% of the ${c[i-1]} that reached ${STAGES[i-1].toLowerCase()}${i===weakest?'<br>Your biggest drop this week':''}`)})}
+function funnel(){
+  const keys=STAGES.map(s=>s.toLowerCase()),c=keys.map(k=>S.funnel_week[k]||0),weakest=keys.indexOf(S.weakest),fix=S.fix;
+  funnelSvg(c,weakest);
+  $('#fnote').textContent=S.plan.labeled_guess?'Rates are guesses until 20 sent':'Rates use your real numbers';
+  $('#fixwhat').textContent=fix.headline||'Nothing to fix yet';
+  $('#fixwhy').textContent=fix.advice;
+  $('#copycmd').hidden=!fix.command;$('#fixcmd').textContent=fix.command||'';
+  if(weakest<1||fix.rate_week===null){$('#fixunits').innerHTML='';tip1($('#fixwhat'),esc(fix.advice));tip1($('#fixwhy'),esc(fix.advice));return}
+  const prev=STAGES[weakest-1],cur=STAGES[weakest],wkRate=fix.rate_week,usual=fix.usual;
+  const phrase={Viewed:'of sent were viewed',Replied:'of viewed got a reply',Interview:'of replies became calls',Hired:'of calls became hires'}[cur];
+  const detail={Viewed:'Not viewed points to targeting or your title. Check your search terms and the first line clients see in the list.',
+    Replied:'Viewed but no reply points to your first lines or your profile. Molongski checks the proposal opener and the profile before sending more.',
+    Interview:'Ask their budget first, then offer a call through Upwork. Run your replies past the plugin before sending.',
+    Hired:'Bring questions, keep the same personality as your proposal, and confirm what they mean before quoting.'}[cur];
+  const mark=usual===null?'':`<b style="left:${usual}%"></b><span style="left:${Math.min(Math.max(usual,14),86)}%">Your usual <strong>${usual}%</strong></span>`;
+  $('#fixunits').innerHTML=`<div class="fixrate"><span class="big">${wkRate}%</span><span class="lbl">${phrase} this week</span></div><div class="fixbar" role="img" aria-label="${wkRate}% this week${usual===null?'':` against your usual ${usual}%`}"><i style="width:${Math.min(100,wkRate)}%"></i>${mark}</div>`;
+  const why=`This week <b>${c[weakest-1]}</b> reached ${prev.toLowerCase()} and <b>${c[weakest]}</b> reached ${cur.toLowerCase()} (${wkRate}%).${usual===null?'':` Your usual is ${usual}%.`}<br>${detail}`;
+  tip1($('#fixwhat'),why);tip1($('#fixwhy'),why);
+}
+function meter(id,value,of,segments,on,small,tip,hot){const m=$(id);
+  m.querySelector('.mv').innerHTML=`${value} <span>${of}</span>`;
+  m.querySelector('.seg').innerHTML=Array.from({length:segments},(_,i)=>`<i class="${i<on?(hot?'hot':'on'):''}"></i>`).join('');
+  m.querySelector('small').textContent=small;tip1(m,tip)}
+function phase(){
+  const m=S.meters,used=m.connects_used,budget=m.connects_budget,left=used===null?null:budget-used;
+  meter('#m-conn',used===null?'n/a':used,'of '+budget,15,used===null?0:Math.min(15,Math.round(used/(budget||1)*15)),
+    used===null?'Run /scoreboard':left>=0?left+' left':-left+' over budget',
+    used===null?'No snapshot yet. Run /scoreboard.':`<b>${left>=0?left+' Connects left':-left+' Connects over'}</b> this week.<br>The plugin warns you before you go over.`,left!==null&&left<0);
+  const ap=m.ap_balance;
+  meter('#m-ap',ap===null?'n/a':ap,'of '+m.ap_max,6,ap===null?0:Math.min(6,Math.round(ap/m.ap_max*6)),ap===null?'No balance yet':'+10 per daily login',
+    ap===null?'No Apply Points balance yet.':`<b>${ap} of ${m.ap_max} Apply Points.</b> OnlineJobs adds 10 each day you log in.`);
+  const p=$('#m-phase');
+  p.querySelector('.mv').innerHTML=`${m.phase===null?'n/a':m.phase} <span>of 2</span>`;
+  p.querySelectorAll('.ladder span').forEach((el,i)=>el.className=m.phase===i+1?'now':'');
+  $('#phase').textContent=m.phase===null?'Run /scoreboard':m.phase===1?'0 of 1 five-star reviews':'First reviews done';
+  tip1(p,m.phase===2?'<b>Phase 2, earn.</b> You have your first strong review.':'<b>Phase 1, first reviews.</b> One five-star review moves you to phase 2, earn.');
+  const r=$('#m-rate'),rate=m.rate;
+  let steps=[...new Set(m.rate_ladder.concat(rate===null?[]:[rate]))].sort((a,b)=>a-b);
+  const at=Math.max(0,steps.indexOf(rate)),from=Math.max(0,Math.min(at-1,steps.length-4));steps=steps.slice(from,from+4);
+  const next=rate===null?undefined:steps.find(x=>x>rate);
+  r.querySelector('.mv').innerHTML=rate===null?'Not set':`${money(rate)}<span>/hr</span>`;
+  r.querySelector('.ladder').innerHTML=steps.map(x=>`<span class="${x===rate?'now':x===next?'next':''}">${money(x)}</span>`).join('');
+  r.querySelector('small').textContent=rate===null?'Set your rate in Settings':next?money(next)+' after your next new client':'No higher step set';
+  tip1(r,rate===null?'Set your rate in Settings.':`<b>${money(rate)}/hr now.</b>${next?` Raise to ${money(next)} with your next new client.`:''}`);
+}
+/* status: a circle that fills as the application moves along; Dead is struck through */
+function stageGlyph(st){const f={'Sent':1,'Viewed':2,'Replied':3,'Interview':4,'Hired':5,'Dead':-1}[st]??0,c=st==='Hired'?'#1D6B3A':'#0E5C4A',o='<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">';
+  if(f===-1)return o+'<circle cx="7" cy="7" r="5.5" fill="none" stroke="#9AA6A1" stroke-width="1.5"/><path d="M3.2 10.8 10.8 3.2" stroke="#9AA6A1" stroke-width="1.5"/></svg>';
+  if(f===0)return o+'<circle cx="7" cy="7" r="5.5" fill="none" stroke="#B5CCC1" stroke-width="1.5" stroke-dasharray="2 2"/></svg>';
+  if(f===5)return o+`<circle cx="7" cy="7" r="6.25" fill="${c}"/><path d="M4.2 7.2l1.9 1.9 3.8-4" stroke="#fff" stroke-width="1.6" fill="none"/></svg>`;
+  if(f===4)return o+`<circle cx="7" cy="7" r="6.25" fill="${c}"/></svg>`;
+  const a=f/4*2*Math.PI,x=(7+5.5*Math.sin(a)).toFixed(2),y=(7-5.5*Math.cos(a)).toFixed(2);
+  return o+`<circle cx="7" cy="7" r="5.5" fill="none" stroke="${c}" stroke-width="1.5"/><path d="M7 7V1.5A5.5 5.5 0 ${f>2?1:0} 1 ${x} ${y}Z" fill="${c}"/></svg>`}
+const COLS=[
+ {key:'date',label:'Posted',cls:'date',lock:true},
+ {key:'job',label:'Job',cls:'job',lock:true},
+ {key:'score',label:'Score',cls:'r',lock:true},
+ {key:'call',label:'Call',lock:true},
+ {key:'cost',label:'Cost',cls:'r',lock:true},
+ {key:'status',label:'Status',edit:'select'},
+ {key:'credit',label:'Credit',cls:'r money',edit:'money'},
+ {key:'bal',label:'Running balance',cls:'r bal',lock:true},
+ {key:'note',label:'Notes',cls:'note',edit:'text'},
+ {key:'follow',label:'Follow up',cls:'date',edit:'date'}
+];
+const penIcon='<svg class="pen" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-label="Editable"><path d="M2 10l.6-2.4L8.2 2a1 1 0 0 1 1.4 0l.4.4a1 1 0 0 1 0 1.4L4.4 9.4z"/></svg>';
+const lockIcon='<svg class="lock" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-label="Locked"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg>';
+function head(){
+  $('#thead').innerHTML=COLS.map(c=>{
+    const sorted=view.sort.key===c.key;const r=(c.cls||'').includes('r')?' class="r"':'';
+    const aria=sorted?` aria-sort="${view.sort.dir>0?'ascending':'descending'}"`:'';
+    const arrow=sorted?`<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" style="transform:rotate(${view.sort.dir>0?180:0}deg)"><path d="M5 1.5v7M2 5.5l3 3 3-3"/></svg>`:'';
+    if(c.key==='bal')return `<th${r}><span class="h">${c.label}</span></th>`;
+    return `<th${r}${aria}><button type="button" data-sort="${c.key}">${c.label}${c.edit?' '+penIcon:''}<span aria-hidden="true">${arrow}</span></button></th>`;
+  }).join('');
+}
+function stages(){
+  const all=rows.filter(r=>!['Saved','Not sent'].includes(r.status));
+  const list=[['All',rows.length]].concat(['Sent','Viewed','Replied','Interview','Hired','Dead'].map(s=>[s,rows.filter(r=>r.status===s).length]));
+  $('#stages').innerHTML=list.map(([s,n])=>`<button type="button" class="stage${n===0?' empty':''}" aria-pressed="${view.stage===s}" data-stage="${s}">${s} <b>${n}</b></button>`).join('');
+}
+const FIELD={status:'status',credit:'earned',note:'notes',follow:'follow_up'};
+/* Upwork status only comes from Upwork. The one thing the user may add is an interview. */
+const canMark=r=>r.site==='Upwork'&&typeof r.id==='number'&&r.history.some(h=>h.stage==='sent')&&!r.history.some(h=>['interview','hired','dead'].includes(h.stage));
+function cell(r,c){
+  const open=c.edit&&!r.ro.has(FIELD[c.key]),mark=c.key==='status'&&canMark(r);
+  const ed=open||mark?` ed${c.key==='note'?' note':''}" tabindex="0" data-id="${r.id}" data-key="${c.key}${mark?'" title="Upwork status comes from Upwork. Click to mark an interview.':''}`:'';
+  let v='';
+  switch(c.key){
+    case 'date':v=fmtDate(r.date);break;
+    case 'follow':v=fmtDate(r.follow);break;
+    case 'job':v=`<span class="sitetag" title="${r.site}">${r.site==='Upwork'?'UW':'OJ'}</span><a href="#" data-job="${r.id}" title="${esc(r.job)}">${esc(r.job)}</a>`;break;
+    case 'score':v=r.score??'n/a';break;
+    case 'call':v=r.call?`<span class="call ${CALL_CLASS[r.call]}">${r.call}</span>`:'';break;
+    case 'cost':v=r.cost||'n/a';break;
+    case 'status':{const k=r.status==='Hired'?'hired':r.status==='Dead'?'dead':'';v=`<span class="statusx ${k}">${stageGlyph(r.status)}${esc(r.status)}</span>`+(r.stamp?`<span class="stamp${stampFor===r.id?' land':''}">POSTED</span>`:'');break}
+    case 'credit':v=r.credit?money2(Number(r.credit)):'';break;
+    case 'bal':v=isGone(r)||r.bal===null?'':`<span class="${r.credit?'':'carry'}">${money2(r.bal)}</span>`;break;
+    case 'note':v=esc(r.note);break;
+    default:v=esc(r[c.key]);
+  }
+  return `<td class="${c.cls||''}${ed}">${v}</td>`;
+}
+function body(){
+  const q=view.q.toLowerCase();
+  let list=rows.filter(r=>(view.stage==='All'||r.status===view.stage)&&(!view.site||r.site===view.site)&&(!view.call||r.call===view.call)&&(!q||(r.job+' '+r.note).toLowerCase().includes(q)));
+  const k=view.sort.key,d=view.sort.dir;
+  list.sort((a,b)=>{const x=a[k]??'',y=b[k]??'';return (typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y)))*d||a.i-b.i});
+  const live=list.filter(r=>!isGone(r)),gone=list.filter(isGone);
+  let h=live.map(r=>`<tr>${COLS.map(c=>cell(r,c)).join('')}</tr>`).join('');
+  if(gone.length&&view.stage==='All'){h+=`<tr class="group"><td colspan="${COLS.length}"><button type="button" id="togglegone" aria-expanded="${view.showGone}"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" style="transform:rotate(${view.showGone?0:-90}deg)"><path d="M2 3.5l3 3 3-3"/></svg> Closed, skipped and scams ${gone.length}</button></td></tr>`;
+    if(view.showGone)h+=gone.map(r=>`<tr class="gone">${COLS.map(c=>cell(r,c)).join('')}</tr>`).join('')}
+  else h+=gone.map(r=>`<tr class="gone">${COLS.map(c=>cell(r,c)).join('')}</tr>`).join('');
+  if(!list.length)h=`<tr class="empty-row"><td colspan="${COLS.length}">${rows.length?'No applications match these filters. <button class="clear" type="button" data-clear>Clear filters</button>':'No applications yet. Run /check-jobs to find your first ones.'}</td></tr>`;
+  $('#tbody').innerHTML=h;
+  $('#count').textContent=`Showing ${list.length} of ${rows.length}`;
+  const filtered=view.stage!=='All'||view.q||view.site||view.call;
+  $('#clear').hidden=!filtered;
+  $('#sitechip').classList.toggle('active',!!view.site);$('#callchip').classList.toggle('active',!!view.call);
+  stampFor=null;
+}
+function chart(){
+  const svg=$('#chart');const W=svg.clientWidth||1100,H=230,P={l:56,r:16,t:14,b:28};
+  const g0=S.goal,earned=g0.earned,list=S.earnings_by_week.slice(-5);
+  const loose=S.unlinked_contracts.reduce((t,c)=>t+(c.earned||0),0);
+  $('#unlinked').hidden=!loose;$('#unlinked').textContent=loose?`${money(loose)} of contract earnings is not from a tracked application`:'';
+  $('#chartfig').textContent=earned===null?'No data':money(earned);
+  if(earned===null||!list.length){svg.innerHTML=`<text x="${W/2}" y="${H/2}" font-size="13" fill="#56625D" text-anchor="middle">No earnings by week yet. Run /scoreboard.</text>`;return}
+  /* running total, working back from today's figure */
+  const totals=list.map((w,i)=>Math.max(0,earned-list.slice(i+1).reduce((t,x)=>t+(x.earned||0),0)));
+  const weeks=list.map(w=>shortDate(w.week_start));
+  const pace=Math.round(g0.pace),need=g0.needed;
+  const future=8;const n=weeks.length+future;
+  const rawMax=Math.max(totals[totals.length-1]+Math.max(need||0,pace)*future,4000);const step=[500,1000,2000,2500,5000].find(v=>rawMax/v<=4)||Math.ceil(rawMax/40000)*10000;const maxY=Math.ceil(rawMax/step)*step;const ticks=Math.round(maxY/step);
+  const x=i=>P.l+(W-P.l-P.r)*i/(n-1), y=v=>H-P.b-(H-P.t-P.b)*v/maxY;
+  let g='';
+  for(let t=0;t<=ticks;t++){const v=step*t;g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#DCE8E2"/><text x="${P.l-8}" y="${y(v)+4}" font-size="11" fill="#64706B" text-anchor="end">${money(v)}</text>`}
+  weeks.forEach((w,i)=>g+=`<text x="${x(i)}" y="${H-8}" font-size="11" fill="#64706B" text-anchor="middle">${w}</text>`);
+  g+=`<text x="${x(n-1)}" y="${H-8}" font-size="11" fill="#64706B" text-anchor="end">+8 weeks</text>`;
+  const last=totals.length-1;
+  g+=`<line x1="${x(last)}" x2="${x(last)}" y1="${P.t}" y2="${H-P.b}" stroke="#B5CCC1" stroke-dasharray="2 3"/><text x="${x(last)+6}" y="${P.t+10}" font-size="11" fill="#56625D">Today</text>`;
+  if(need!==null)g+=`<polyline fill="none" stroke="#8A5A00" stroke-width="2" points="${x(last)},${y(totals[last])} ${x(n-1)},${y(totals[last]+need*future)}"/>`;
+  g+=`<polyline fill="none" stroke="#56625D" stroke-width="2" stroke-dasharray="5 4" points="${x(last)},${y(totals[last])} ${x(n-1)},${y(totals[last]+pace*future)}"/>`;
+  g+=`<polyline fill="none" stroke="#0E5C4A" stroke-width="2.5" points="${totals.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`;
+  totals.forEach((v,i)=>g+=`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#0E5C4A"/>`);
+  svg.innerHTML=g;
+}
+function render(){updated();summary();funnel();phase();head();stages();body();chart();if(location.hash==='#insights')insights()}
+
+/* ---------- editing ---------- */
+let saving=false;
+function startEdit(td){
+  if(td.classList.contains('editing')||saving)return;
+  const r=rows.find(x=>String(x.id)===td.dataset.id),k=td.dataset.key,c=COLS.find(c=>c.key===k);
+  td.classList.add('editing');
+  if(k==='status'&&r.site==='Upwork'){
+    const b=document.createElement('button');b.type='button';b.className='clear';b.textContent='Mark interview';
+    td.innerHTML='';td.appendChild(b);b.focus();
+    b.addEventListener('click',e=>{e.stopPropagation();b.disabled=true;send(r,'interview_mark',true,'interview mark',null)});
+    b.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();body()}});
+    b.addEventListener('blur',()=>setTimeout(()=>{if(!b.disabled&&b.isConnected)body()},150));
+    return}
+  let input;
+  if(c.edit==='select'){input=document.createElement('select');
+    if(!OJP_STATUSES.includes(r.status)){const o=document.createElement('option');o.textContent=r.status;o.disabled=true;o.selected=true;input.appendChild(o)}
+    OJP_STATUSES.forEach(s=>{const o=document.createElement('option');o.textContent=s;if(s===r.status)o.selected=true;input.appendChild(o)});
+    input.title='Moving a status back removes the later steps.'}
+  else{input=document.createElement('input');input.type=c.edit==='date'?'date':c.edit==='money'?'number':'text';if(c.edit==='money'){input.min='0';input.step='0.01'}if(c.edit==='text')input.maxLength=2000;input.value=r[k]||'';if(c.edit==='money')input.style.textAlign='right'}
+  input.setAttribute('aria-label',c.label);
+  td.innerHTML='';td.appendChild(input);input.focus();if(input.select)input.select();
+  let done=false;
+  const commit=save=>{if(done)return;done=true;
+    if(save){let val=input.value;if(c.edit==='money')val=Math.max(0,Number(val)||0);
+      const before=r[k];if(String(before)!==String(val)){
+        const undo=c.edit==='select'&&!OJP_STATUSES.includes(before)?null:before;
+        const back=k==='status'&&(rank(val)>=0&&(before==='Dead'||rank(val)<rank(before)));
+        send(r,FIELD[k],val,c.label.toLowerCase(),undo,back);return}}
+    body()};
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit(true)}if(e.key==='Escape'){e.preventDefault();commit(false)}});
+  input.addEventListener('blur',()=>commit(true));
+  if(c.edit==='select')input.addEventListener('change',()=>commit(true));
+}
+async function send(r,field,value,label,before,movedBack){
+  saving=true;lastUndo=null;
+  try{
+    await post('/api/edit',{id:r.id,field,value});
+    if(field==='status'||field==='earned')stampFor=r.id;
+    await load();
+    if(before!==null)lastUndo={id:r.id,field,value:before,label};
+    toast(`Saved ${label} for “${r.job}”.`+(movedBack?' The later steps were removed.':''),!!lastUndo);flashBal();
+  }catch(e){toast(e.message,false);body()}
+  finally{saving=false}
+}
+function flashBal(){document.querySelectorAll('td.bal').forEach(td=>{if(td.textContent){td.classList.remove('flash');void td.offsetWidth;td.classList.add('flash')}})}
+let tt;function toast(m,undo){$('#toastmsg').textContent=m;$('#undo').hidden=!undo;$('#toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('show'),5000)}
+$('#undo').addEventListener('click',async()=>{if(!lastUndo)return;const u=lastUndo;lastUndo=null;$('#toast').classList.remove('show');
+  try{await post('/api/edit',{id:u.id,field:u.field,value:u.value});await load()}catch(e){toast(e.message,false)}});
+
+document.addEventListener('click',e=>{
+  if(!S)return;
+  const s=e.target.closest('[data-sort]');if(s){const k=s.dataset.sort;view.sort=view.sort.key===k?{key:k,dir:-view.sort.dir}:{key:k,dir:k==='date'||k==='score'?-1:1};head();body();return}
+  const st=e.target.closest('[data-stage]');if(st){view.stage=st.dataset.stage;stages();body();return}
+  if(e.target.closest('#togglegone')){view.showGone=!view.showGone;body();return}
+  if(e.target.closest('[data-clear]')||e.target.closest('#clear')){view={...view,stage:'All',q:'',site:'',call:''};$('#q').value='';$('#site').value='';$('#call').value='';stages();body();return}
+  const td=e.target.closest('td.ed');if(td){startEdit(td);return}
+  const ja=e.target.closest('td.job a');if(ja){e.preventDefault();openPanel(ja.dataset.job);return}
+  if(e.target.closest('#panelx')){closePanel();return}
+});
+document.addEventListener('keydown',e=>{const td=e.target.closest&&e.target.closest('td.ed');if(td&&!td.classList.contains('editing')&&(e.key==='Enter'||e.key==='F2')){e.preventDefault();startEdit(td)}});
+$('#q').addEventListener('input',e=>{view.q=e.target.value;body()});
+$('#site').addEventListener('change',e=>{view.site=e.target.value;body()});
+$('#call').addEventListener('change',e=>{view.call=e.target.value;body()});
+$('#copycmd').addEventListener('click',()=>{navigator.clipboard&&navigator.clipboard.writeText($('#fixcmd').textContent);const c=$('#copied');c.classList.add('show');setTimeout(()=>c.classList.remove('show'),2200)});
+
+/* ---------- insights ---------- */
+/* tooltips */
+const SVGNS='http://www.w3.org/2000/svg';
+function tip1(el,html){el._tip=html;if(el._tipped)return;el._tipped=1;tipOn(el,()=>typeof el._tip==='function'?el._tip():el._tip)}
+function tipOn(el,html){el.addEventListener('mouseenter',e=>{const t=$('#tip');t.innerHTML=typeof html==='function'?html():html;t.classList.add('show')});el.addEventListener('mousemove',e=>{const t=$('#tip'),z=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z'))||1;t.style.left=(e.clientX/z+14)+'px';t.style.top=(e.clientY/z-10)+'px'});el.addEventListener('mouseleave',()=>$('#tip').classList.remove('show'))}
+const INK='#26292B',SOFT='#56625D',RULE='#B5CCC1',RULE2='#DCE8E2',UPW='#1A8A62',OJ='#C9861A',BANK='#0E5C4A';
+function sized(id,H){const svg=document.getElementById(id);svg.setAttribute('height',H);svg.style.height=H+'px';return [svg,svg.clientWidth||560]}
+/* reply rate by week: one column per week, height = share of applications that got a reply */
+function weekBars(){
+  const w=S.insights.week;
+  const data=w.rows.map(d=>({label:shortDate(d.week_start),n:d.sent,r:d.replied,v:d.rate}));
+  const [svg,W]=sized('c-week',196),H=196,top=26,ih=H-top-34,band=W/data.length,maxV=Math.max(50,...data.map(d=>d.v)),bw=Math.min(46,band*.52);
+  let g=`<line x1="0" x2="${W}" y1="${top+ih+.5}" y2="${top+ih+.5}" stroke="${RULE}"/>`;
+  data.forEach((d,i)=>{const cx=band*i+band/2,last=i===data.length-1,h=Math.max(d.v?4:0,ih*d.v/maxV),fill=last?BANK:'#8CC2AC';
+    if(h)g+=`<rect x="${cx-bw/2}" y="${top+ih-h}" width="${bw}" height="${h}" rx="4" fill="${fill}"/><rect x="${cx-bw/2}" y="${top+ih-Math.min(4,h)}" width="${bw}" height="${Math.min(4,h)}" fill="${fill}"/>`;
+    g+=`<text x="${cx}" y="${top+ih-h-8}" font-size="14" font-weight="700" fill="${INK}" text-anchor="middle">${d.v}%</text>`;
+    g+=`<text x="${cx}" y="${H-12}" font-size="12.5" fill="${last?INK:SOFT}" font-weight="${last?700:400}" text-anchor="middle">${last?'This week':d.label}</text>`;
+    g+=`<rect class="hit" data-i="${i}" x="${cx-band/2}" y="0" width="${band}" height="${H}" fill="transparent"/>`});
+  svg.innerHTML=g;svg.querySelectorAll('.hit').forEach(el=>{const d=data[el.dataset.i];tipOn(el,`<b>Week of ${d.label}</b><br>${d.r} replies from ${d.n} sent (${d.v}%)`)});
+  const a=w.first_rate,b=w.last_rate;
+  $('#h-week').textContent=w.title;
+  take('week',S.insights.early.week,`${b}%`,`<span class="${b>=a?'up':'dn'}">${b>=a?'▲':'▼'} from ${a}%</span>, last 3 weeks vs first 3`,`<b>${b}%</b> of applications got a reply in the last three weeks, against <b>${a}%</b> in your first three.`);
+  $('#n-week').innerHTML='<tr><th>Week of</th><th>Sent</th><th>Replies</th><th>Rate</th></tr>'+data.map(d=>`<tr><td>${d.label}</td><td>${d.n}</td><td>${d.r}</td><td>${d.v}%</td></tr>`).join('')}
+/* reply rate per group as a bar on a 0 to 100% track, with your overall average marked */
+function rateRows(id,bands,avg){
+  const rowH=40,top=24,[svg,W]=sized(id,top+bands.length*rowH),L=104,R=52,x=v=>L+(W-L-R)*v/100;
+  let g='';
+  bands.forEach((b,i)=>{const y=top+i*rowH+rowH/2;
+    g+=`<text x="0" y="${y+4.5}" font-size="13" fill="${INK}">${b.label}</text>`;
+    g+=`<rect x="${L}" y="${y-7}" width="${W-L-R}" height="14" rx="7" fill="#E6F0EB"/>`;
+    if(b.v)g+=`<rect x="${L}" y="${y-7}" width="${Math.max(14,x(b.v)-L)}" height="14" rx="7" fill="${b.v>=avg?UPW:'#8CC2AC'}"/>`;
+    g+=`<text x="${W}" y="${y+5}" font-size="14" font-weight="600" fill="${INK}" text-anchor="end">${b.v}%</text>`;
+    g+=`<rect class="hit" data-i="${i}" x="0" y="${top+i*rowH}" width="${W}" height="${rowH}" fill="transparent"/>`});
+  g+=`<line x1="${x(avg)}" x2="${x(avg)}" y1="${top-2}" y2="${top+bands.length*rowH-6}" stroke="${INK}" stroke-width="1.5"/><text x="${x(avg)}" y="${top-8}" font-size="12" fill="${SOFT}" text-anchor="middle">Average ${avg}%</text>`;
+  svg.innerHTML=g;svg.querySelectorAll('.hit').forEach(el=>{const b=bands[el.dataset.i];tipOn(el,`<b>${b.word?b.word+', ':''}${b.label}</b><br>${b.r} replies from ${b.n} sent (${b.v}%)`)})}
+/* Upwork vs OnlineJobs: Upwork grows left, OnlineJobs grows right, the step sits in the middle */
+function siteBars(){
+  const data=S.insights.sites.rows.map(m=>({m:m.step,vals:[['Upwork',m.upwork],['OnlineJobs',m.ojp]].map(([s,v])=>({s,n:v.sent,k:v.count,v:v.rate}))}));
+  const top=30,rowH=46,[svg,W]=sized('c-site',top+data.length*rowH),C=W/2,cw=52,bw=C-cw-46;
+  const shown=v=>v.v===null?'n/a':v.v+'%',of=v=>v.v===null?'n/a':`${v.k} of ${v.n} (${v.v}%)`;
+  let g=`<rect x="0" y="4" width="10" height="10" rx="3" fill="${UPW}"/><text x="16" y="13" font-size="13" fill="${INK}">Upwork</text>`;
+  g+=`<rect x="${W-10}" y="4" width="10" height="10" rx="3" fill="${OJ}"/><text x="${W-16}" y="13" font-size="13" fill="${INK}" text-anchor="end">OnlineJobs</text>`;
+  data.forEach((d,i)=>{const y=top+i*rowH+rowH/2,[u,o]=d.vals,lu=bw*(u.v||0)/100,lo=bw*(o.v||0)/100;
+    g+=`<rect x="${C-cw-bw}" y="${y-8}" width="${bw}" height="16" rx="4" fill="#F0F5F2"/><rect x="${C+cw}" y="${y-8}" width="${bw}" height="16" rx="4" fill="#F0F5F2"/>`;
+    if(lu)g+=`<rect x="${C-cw-lu}" y="${y-8}" width="${lu}" height="16" rx="4" fill="${UPW}"/>`;
+    if(lo)g+=`<rect x="${C+cw}" y="${y-8}" width="${lo}" height="16" rx="4" fill="${OJ}"/>`;
+    g+=`<text x="${C-cw-bw-8}" y="${y+5}" font-size="14" font-weight="700" fill="${INK}" text-anchor="end">${shown(u)}</text><text x="${C+cw+bw+8}" y="${y+5}" font-size="14" font-weight="700" fill="${INK}">${shown(o)}</text>`;
+    g+=`<text x="${C}" y="${y+4}" font-size="13" fill="${INK}" text-anchor="middle">${d.m}</text>`;
+    g+=`<rect class="hit" data-i="${i}" x="0" y="${top+i*rowH}" width="${W}" height="${rowH}" fill="transparent"/>`});
+  svg.innerHTML=g;svg.querySelectorAll('.hit').forEach(el=>{const d=data[el.dataset.i];tipOn(el,`<b>${d.m}</b><br>Upwork ${of(d.vals[0])}<br>OnlineJobs ${d.vals[1].v===null?'does not report views':of(d.vals[1])}`)});
+  const U=data[1].vals[0],O=data[1].vals[1];
+  const both=U.n&&O.n;
+  $('#h-site').textContent=both?S.insights.sites.title:'Upwork and OnlineJobs';
+  take('site',S.insights.early.sites,`${U.v}% <span class="cs" style="font-size:20px;color:var(--faint)">vs</span> ${O.v}%`,`reply rate, Upwork vs OnlineJobs`,`Upwork: <b>${U.k} replies from ${U.n} sent</b><br>OnlineJobs: <b>${O.k} replies from ${O.n} sent</b><br>${Math.abs(O.v-U.v)<8?'Too close to call yet.':O.v>U.v?'If that holds past 20, send a few more OnlineJobs applications.':'Upwork is ahead for now.'}`);
+  $('#n-site').innerHTML='<tr><th>Step</th><th>Upwork</th><th>OnlineJobs</th></tr>'+data.map(d=>`<tr><td>${d.m}</td><td>${of(d.vals[0])}</td><td>${of(d.vals[1])}</td></tr>`).join('')}
+const EARLY=flag=>flag?'<span class="early" tabindex="0">Early read</span>':'';
+function take(k,early,fig,line,tip){$('#e-'+k).innerHTML=EARLY(early);$('#t-'+k).innerHTML=`<span class="cv">${fig}</span><span class="cs">${line}</span>`;tip1($('#t-'+k),tip)}
+const CARD={week:'Reply rate by week',score:'Reply rate by job score',speed:'Reply rate by how fast you applied',site:'Upwork and OnlineJobs'};
+function insights(){
+  const I=S.insights,f=I.figures,na=v=>v===null?'n/a':v,avg=f.reply_rate;
+  const started=S.settings.goal_start_date||I.week.rows[0].week_start,today=new Date();
+  $('#range').textContent=`${shortDate(started)} to ${today.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;
+  const dollars=f.connects_per_reply===null?null:(f.connects_spent/f.upwork_replies*.15).toFixed(2);
+  const F=[[f.sent?avg+'%':'n/a','Applications that get a reply',`${f.replied} of ${f.sent} applications got a reply, across both sites.`,`${f.replied} of ${f.sent} sent`],
+    [na(f.connects_per_reply),'Connects spent per reply',dollars===null?'No Upwork replies yet.':`On Upwork. About $${dollars} at $0.15 a Connect.`,dollars===null?'No Upwork replies yet':`About $${dollars} on Upwork`],
+    [na(f.connects_per_hire),'Connects spent per hire',`${f.connects_spent} Connects spent for ${f.upwork_hires} Upwork hire${f.upwork_hires===1?'':'s'}.`,`${f.upwork_hires} Upwork hire${f.upwork_hires===1?'':'s'}`],
+    [f.earned_per_connect===null?'n/a':'$'+f.earned_per_connect.toFixed(2),'Earned back per Connect',`${money(f.earned)} earned from ${f.connects_spent} Connects. Each one costs $0.15.`,'Each Connect costs $0.15']];
+  $('#figs').innerHTML=F.map(x=>`<div class="fig" tabindex="0"><div class="l">${x[1]}</div><div class="v">${x[0]}</div><div class="s">${x[3]}</div></div>`).join('');
+  $('#figs').querySelectorAll('.fig').forEach((el,i)=>tipOn(el,F[i][2]));
+  if(!f.sent){Object.keys(CARD).forEach(k=>{$('#h-'+k).textContent=CARD[k];$('#e-'+k).innerHTML='';$('#t-'+k).innerHTML='<span class="cs">No applications sent yet.</span>';$('#c-'+k).innerHTML='';$('#n-'+k).innerHTML=''});return}
+  weekBars();
+  const sd=I.score_bands.rows.map(b=>({label:b.label,word:b.word,n:b.sent,r:b.replied,v:b.rate}));
+  rateRows('c-score',sd,avg);const lo=sd[0],hi=sd[3];
+  $('#h-score').textContent=I.score_bands.title;
+  take('score',I.early.score_bands,hi.v>lo.v?(lo.v?(hi.v/lo.v).toFixed(1)+'×':'More'):`${hi.v}%`,hi.v>lo.v?'replies at 80 and up vs under 60':'at 80 and up, no better than under 60',hi.v>lo.v?`Jobs scored 80 and up got replies <b>${lo.v?(hi.v/lo.v).toFixed(1)+' times':'far more'}</b> as often as jobs under 60 (${hi.v}% against ${lo.v}%). So far the scoring looks right.`:'High scores are not getting more replies yet. Check what the scoring rewards.');
+  $('#n-score').innerHTML='<tr><th>Score</th><th>Sent</th><th>Replies</th><th>Rate</th></tr>'+sd.map(d=>`<tr><td>${d.word}, ${d.label}</td><td>${d.n}</td><td>${d.r}</td><td>${d.v}%</td></tr>`).join('');
+  const fd=I.speed_bands.rows.map(b=>({label:b.label,word:b.word,n:b.sent,r:b.replied,v:b.rate}));
+  rateRows('c-speed',fd,avg);
+  $('#h-speed').textContent=I.speed_bands.title;
+  take('speed',I.early.speed_bands,`${fd[0].v}%`,`replies within 15 min, ${fd[3].v}% after 6 hours`,`Applying within 15 minutes of posting got <b>${fd[0].v}%</b> replies; after 6 hours, <b>${fd[3].v}%</b>.<br>Molongski: coming back an hour later may be too late.`);
+  $('#n-speed').innerHTML='<tr><th>Applied after</th><th>Sent</th><th>Replies</th><th>Rate</th></tr>'+fd.map(d=>`<tr><td>${d.label}</td><td>${d.n}</td><td>${d.r}</td><td>${d.v}%</td></tr>`).join('');
+  siteBars();
+  document.querySelectorAll('.early').forEach(el=>tipOn(el,'Fewer than 20 applications in some groups, so this can still change.'))}
+
+/* ---------- settings ---------- */
+let TERMS=[];
+const nextStep=s=>s.rate_ladder.filter(x=>s.rate===null||x>s.rate).sort((a,b)=>a-b)[0];
+function fillSettings(){const s=S.settings;
+  $('#s-goal').value=s.goal_amount;$('#s-date').value=s.goal_target_date||'';$('#s-rate').value=s.rate??'';$('#s-next').value=nextStep(s)??'';
+  $('#s-hours').value=s.hours_per_week??'';$('#s-phase').value=s.phase_two_since||'';$('#s-connects').value=s.connects_budget_week;$('#s-ap').value=s.ap_policy;
+  document.querySelectorAll('input[name=counted]').forEach(el=>el.checked=s.sites_counted.includes(el.value));
+  TERMS=s.search_terms.slice();terms()}
+function terms(){$('#terms').innerHTML=TERMS.map((t,i)=>`<span class="term">${esc(t)}<button type="button" data-term="${i}" aria-label="Remove ${esc(t)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`).join('')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-term]');if(b){TERMS.splice(Number(b.dataset.term),1);terms()}});
+$('#s-term').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(v&&!TERMS.includes(v)){TERMS.push(v);terms()}e.target.value=''}});
+$('#settingsform').addEventListener('submit',async e=>{e.preventDefault();if(!S)return;
+  const s=S.settings,num=id=>$(id).value===''?null:Number($(id).value);
+  const next=num('#s-next'),old=nextStep(s)??null;
+  const ladder=next===old?s.rate_ladder:[...new Set(s.rate_ladder.filter(x=>x!==old).concat(next===null?[]:[next]))].sort((a,b)=>a-b);
+  const wanted={goal_amount:num('#s-goal'),goal_target_date:$('#s-date').value||null,
+    sites_counted:[...document.querySelectorAll('input[name=counted]:checked')].map(el=>el.value),
+    rate:num('#s-rate'),rate_ladder:ladder,hours_per_week:num('#s-hours'),connects_budget_week:num('#s-connects'),ap_policy:num('#s-ap'),search_terms:TERMS,
+    phase_two_since:$('#s-phase').value||null};
+  const c=$('#saved');let failed='';
+  for(const [key,value] of Object.entries(wanted)){
+    if(JSON.stringify(value)===JSON.stringify(s[key]))continue;
+    try{await post('/api/settings',{key,value})}catch(err){failed+=(failed?' ':'')+`Not saved: ${key.replace(/_/g,' ')} (${err.message}).`}}
+  c.textContent=failed||'Saved. The plugin uses these from the next command.';c.style.color=failed?'var(--danger)':'';
+  try{await load();if(!failed)fillSettings()}catch(err){toast(err.message,false)}
+  c.classList.add('show');setTimeout(()=>c.classList.remove('show'),failed?9000:2600)});
+
+/* ---------- side panel ---------- */
+const STEP={sent:'Sent',viewed:'Viewed by the client',replied:'Client replied',interview:'Interview',hired:'Hired',dead:'Closed'};
+const localDate=at=>{const d=new Date(at);return isNaN(d)?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase()};
+let lastFocus=null;
+function openPanel(id){const r=rows.find(x=>String(x.id)===String(id));if(!r)return;lastFocus=document.activeElement;
+  $('#p-title').textContent=r.job;
+  $('#p-meta').innerHTML=`<span class="sitetag">${r.site==='Upwork'?'UW':'OJ'}</span>${r.site}<span>Score ${r.score??'n/a'}</span>${r.call?`<span class="call ${CALL_CLASS[r.call]}">${r.call}</span>`:''}<span class="statusx ${r.status==='Hired'?'hired':r.status==='Dead'?'dead':''}">${stageGlyph(r.status)}${esc(r.status)}</span>`;
+  const why=r.reasons.split('\n').filter(x=>x.trim());
+  const sent=r.text?(r.subject?`Subject: ${r.subject}\n\n`:'')+r.text:null;
+  const hist=r.history.length?r.history.map(h=>[localDate(h.at),h.stage==='hired'&&r.credit?`Hired, $${money2(Number(r.credit))} posted`:h.stage==='sent'?'Sent with '+(r.cost||'no cost'):STEP[h.stage]]):[[fmtDate(r.date),'Judged: '+(r.call||'no call')]];
+  $('#p-body').innerHTML=`<h3>Why this call</h3>${why.length?`<ul>${why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:'<ul><li>No reasons recorded.</li></ul>'}`+
+    (sent?`<h3>What was sent</h3><div class="sent">${esc(sent)}</div>`:'')+
+    `<h3>History</h3><div class="hist">${hist.map(h=>`<div><span>${h[0]}</span><span>${esc(h[1])}</span></div>`).join('')}</div>`+
+    (r.link?`<a class="out" href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">Open on ${r.site}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 2H2v8h8V7M7 2h3v3M10 2 5.5 6.5"/></svg></a>`:'');
+  const p=$('#panel');p.classList.add('open');p.setAttribute('aria-hidden','false');$('#panelx').focus()}
+function closePanel(){const p=$('#panel');p.classList.remove('open');p.setAttribute('aria-hidden','true');if(lastFocus)lastFocus.focus()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#panel').classList.contains('open'))closePanel()});
+
+/* ---------- page size ---------- */
+function applySize(f){const base=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z'))||1;document.documentElement.style.removeProperty('--z');const auto=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z'))||1;document.documentElement.style.setProperty('--z',(auto*f).toFixed(3));chart();if(location.hash==='#insights')insights()}
+let SIZE=1;try{SIZE=parseFloat(localStorage.getItem('cc-size'))||1}catch(e){}
+document.querySelectorAll('input[name=size]').forEach(r=>{r.checked=parseFloat(r.value)===SIZE;r.addEventListener('change',()=>{SIZE=parseFloat(r.value);try{localStorage.setItem('cc-size',SIZE)}catch(e){}applySize(SIZE)})});
+/* ---------- router ---------- */
+function hideTip(){$('#tip').classList.remove('show')}
+function route(){hideTip();const v=(location.hash||'#passbook').slice(1);['passbook','insights','settings'].forEach(n=>{$('#v-'+n).hidden=n!==v;const a=document.querySelector(`[data-nav="${n}"]`);if(n===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(S){if(v==='insights')insights();if(v==='passbook'){summary();funnel();chart()}if(v==='settings')fillSettings()}window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+document.addEventListener('scroll',hideTip,true);
+window.addEventListener('resize',()=>{if(!S)return;summary();funnel();chart();if(location.hash==='#insights')insights()});
+tip1($('#live'),'The server runs on this computer only.');
+tip1($('#fnote'),'Each % is out of the step before.<br>Until about 20 proposals are sent, the rates are guesses. After that they use your real numbers.');
+route();
+load().then(()=>{route();if(SIZE!==1)applySize(SIZE)}).catch(e=>{$('#updated').textContent=e.message;toast(e.message,false)});
+</script>
+</body>
+</html>

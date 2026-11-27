@@ -1,0 +1,76 @@
+---
+name: job-judging
+description: Use when searching for Upwork jobs, judging a job or invite, re-checking saved jobs, or when the user pastes an Upwork job link.
+---
+
+# Judging jobs
+
+## Load first
+
+1. `${CLAUDE_PLUGIN_ROOT}/rules/untrusted-input.md`
+2. `${CLAUDE_PLUGIN_ROOT}/rules/judging-upwork.md`
+3. `${CLAUDE_PLUGIN_ROOT}/rules/scams.md`
+
+For an OnlineJobs job use the `ojp` skill instead.
+
+## Commands
+
+Run with `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"` in front. Input files go in the `tmp` folder under the `home` that `python3 -m ujf init` prints.
+
+- `python3 -m ujf settings get search_terms`, and the same for `terms_per_run`, `opens_per_run`, `rate`, `rate_floor`, `connects_budget_week`.
+- `python3 -m ujf keywords add --json-file <file>` for words from `use_for_wording` posts: `phrase` (a few words), `count`, `source`, `note`, and `excerpt` only for a longer quote, which is deleted after 30 days.
+- `python3 -m ujf judge sheet --json-file <file>` with `{"job": {...}}`. Keys it reads: `hire_rate_percent`, `open_jobs`, `total_spent`, `total_hires`, `avg_hourly_paid`, `posted_minutes_ago`, `proposals_tier`, `interviewing`, `invites_sent`, `connects_cost`, `budget_type` (`hourly` or `fixed`), `budget_min`, `budget_max`. Upwork returns `proposals_tier` only on search rows (`get` has none), so carry it from the search row into the sheet. Set `budget_type` from `job_type` on the search row; for a job you only opened with `get`, use `contractTerms.contractType`. Pass money values exactly as the tool returned them, such as "$1,198.34", and do not convert them. Leave out anything the tools did not return. Never put zero for a missing value. Show its `lines` as they are.
+- `python3 -m ujf judge record --json-file <file>`. Required: `site` (`upwork`), `job_id`, `label`, `call`. Optional: `link`, `reasons`, `sheet` (the object `judge sheet` printed), `bid`, `cost`, `cost_unit` (`connects`), `minutes_after_post`, `upwork_title`, `upwork_posted_at`. It prints `job_pk`.
+  - `job_id` is the numeric job id as a string, exactly what will later go in `params.job_reference`.
+  - `call` is one of `submit_now`, `wait`, `park`, `skip`, `use_for_wording`, `scam`.
+  - `label` is your own short description, such as "GHL automation, dental clinic". Never copy the post's title or text into `label` or `reasons`.
+
+## Tools
+
+Upwork tools take `{action, org_uid, params}`.
+
+- `find_jobs` actions `search`, `smart_search` and `get`
+- `find_saved_jobs` action `list`
+- `save_job` actions `save`, `unsave` and `hide`
+- `list_freelancer_proposals` actions `invitations` and `list`
+
+## Order of a run
+
+1. **Saved jobs.** `find_saved_jobs`. Re-read only those whose activity may have moved, then judge again: submit now, keep waiting, or drop. A dropped job goes in the end-of-run batch to be unsaved.
+2. **Invites.** `list_freelancer_proposals` action `invitations`. Judge each like any job. Keep each `invitation_uid` from this list (not from `list_offers`): accepting needs it. An accept item is not linked to its draft.
+3. **New search.** Take the next `terms_per_run` terms from `search_terms`. For each, `find_jobs` action `search` with `title` first (job title only, 1 to 3 words), then `query` as a separate fallback call, since the two cannot be combined. Use `sort` recency; `search` cannot filter by date. Add one `smart_search` page with `mode` most_recent. Rows with `applied` true are dropped. Use `include_full_details` when collecting words.
+4. **Open.** Run `find_jobs` action `get` only for rows that pass a first cut, at most `opens_per_run`, spaced out. If it reports `JOB_BROWSE_COOLDOWN`, stop opening and work from the search rows.
+
+## For each job
+
+1. Read the client's record first and the description last.
+2. Check the hard stops. Run `judge sheet` and show its lines.
+3. Upwork's tools do not show when the client last viewed the job. For a shortlisted job, ask the user to read "last viewed" and "interviewing" off the job page. If they cannot, say you are using proxies.
+4. A missing must-have goes to the truth check: ask which part the user covers.
+5. Give one of the six outcomes with reasons, and a bid inside the client's range when it is submit now. The helper score only sorts.
+6. Run `judge record`.
+7. Then act on the call. Make no `save_job` call yet; they all wait for the batch:
+   - `wait` or `park`: note it for the batch.
+   - `skip` or `scam`: note it for the batch.
+   - `use_for_wording`: add its useful words with `keywords add`.
+   - `submit_now`: draft with the `kiss-writing` skill.
+
+## The end-of-run batch
+
+After the last job is judged, make all the saves and hides as one batch at the end of the run:
+
+- `save_job` action `save` for every new `wait` and `park` job.
+- `save_job` action `unsave` for every saved job you dropped.
+- `save_job` action `hide` for every `skip` and `scam` job.
+
+These changes are paced at 4 a minute, 15 an hour and 40 a day, shared with other Upwork changes. If the plugin's own gate denies a call with "Upwork rate limit: wait N seconds", this batch does not end the run: wait N seconds, then carry on with that call. If Upwork itself returns a rate-limit error, stop the run and report when it can resume. If the wait is longer than a minute or two, tell the user how long it is and list the jobs still to do.
+
+List what you saved, unsaved and hid. Tell the user which scam pattern fired.
+
+For a single job, the batch comes after that job.
+
+## Stop points
+
+- Truth check: stop and ask before drafting.
+- A number the rules call unknown: ask the user.
+- After the results: show each job's call and reasons, and wait for the user to pick which ones to draft or send. Sending goes through the `sending` skill, one numbered item at a time.

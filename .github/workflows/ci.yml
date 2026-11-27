@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # macOS is the confirmed operating system.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python tests
+        run: python3 -m unittest discover -s plugins/uxie-job-factory/tests
+      - name: OnlineJobs companion tests
+        working-directory: plugins/uxie-job-factory-ojp/mcp-server
+        run: npm ci && npm test
+      - name: Identifier check
+        run: python3 scripts/check_identifiers.py

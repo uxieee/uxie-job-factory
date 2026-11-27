@@ -1,0 +1,9 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\": false, \"code\": \"PARTIAL_SEND\", \"detail\": \"made-up detail\", \"data\": {\"sendIssued\": true}}"
+    }
+  ],
+  "isError": true
+}

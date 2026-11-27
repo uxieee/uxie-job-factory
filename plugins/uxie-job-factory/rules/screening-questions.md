@@ -1,0 +1,18 @@
+# Screening questions
+
+- Since 2024 the KISS goes in the first question's box, because it is seen first. What goes in the cover letter then is unknown, so ask the user. [Molongski: dXfoJt76Qjs-M028]
+- Questions written into the job description are answered inside the letter, once. Structured questions are answered in the `answers` field. [ours]
+- Keep a per-user question bank. Write down questions seen in posts and prepare true answers. [Molongski: dXfoJt76Qjs-M027]
+- Tell Upwork template questions from the client's customized ones. A reworded template next to the original is a consistency test, so answer both the same way. [Molongski: dXfoJt76Qjs-M027]
+- Experience answers are true. Give the real current work and the real length. [ours]
+- In 2021 he said to write "for years" instead of "almost two" and to give the number only if asked. [Molongski: 26UlsLafnwY-M042]
+- Do not copy that. This plugin never does it. [ours]
+- He judged "I do similar tasks with my current client" already strong. [Molongski: 26UlsLafnwY-M042]
+- Keep that line and add the true length. [ours]
+- A number is given when it is strong, and always when asked. [Molongski: 26UlsLafnwY-M044]
+- Slow "recent experience" questions are a reason to park a job when there is no quick angle. [Molongski: 26UlsLafnwY-M012]
+- A screening question can ask for a certification, as in a post he saved to apply to later. [Molongski: A1ckWuDhbU8-M050]
+- If the user lacks it, send the question to the truth check. [ours]
+- A mentee applied without knowing a tool the post used, and the client became her client. [Molongski: A1ckWuDhbU8-M061]
+- When a question or a must-have asks about a tool the user lacks, say so, with a plan, and do not hide it. [ours]
+- Show the user every answer in the preview before the yes. [ours]

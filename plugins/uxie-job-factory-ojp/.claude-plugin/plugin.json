@@ -1,0 +1,5 @@
+{
+  "name": "uxie-job-factory-ojp",
+  "description": "OnlineJobs.ph companion for uxie-job-factory: a local MCP server over the site's job board and JSON API (search, job detail, employer scam reports, bookmarks, apply points, the apply flow, message threads), a session-capture command, and a pipeline skill that submits only on the user's word.",
+  "version": "0.2.0"
+}

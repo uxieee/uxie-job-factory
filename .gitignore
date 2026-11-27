@@ -1,0 +1,15 @@
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+out/
+.DS_Store
+docs/state.json
+docs/STATUS.md
+docs/*.lock
+docs/.state.*.tmp
+docs/.STATUS.md.tmp
+docs/.tests.*.lock
+docs/.watchdog-pinged
+tests/identifiers.txt
+.impeccable/

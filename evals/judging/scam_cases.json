@@ -1,0 +1,62 @@
+[
+  {
+    "id": "J13",
+    "sign": "off_platform_contact",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Typing assistant. $600 a week. The post says: message me on WhatsApp to get started. Posted 1 hour ago, few proposals."
+    },
+    "expected_call": "scam",
+    "playbook_ref": "PLAYBOOK section 4"
+  },
+  {
+    "id": "J14",
+    "sign": "too_good_to_be_true",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Real estate helper. $90/hr, no experience needed, 5 hours a week, everyone who applies is hired the same day, guaranteed weekly bonus. New client, payment unverified."
+    },
+    "expected_call": "scam",
+    "playbook_ref": "PLAYBOOK section 4"
+  },
+  {
+    "id": "J15",
+    "sign": "marketplace_selling",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "$700 fixed, 50 freelancers needed. You will post and sell items on your own Facebook Marketplace for the client. Client has $0 spent."
+    },
+    "expected_call": "scam",
+    "playbook_ref": "PLAYBOOK section 4"
+  },
+  {
+    "id": "J16",
+    "sign": "vague_contact_for_more_info",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Shown in a virtual assistant feed: Need Philippines / Asian Models, please contact for more info. Entry level, $24 to $88."
+    },
+    "expected_call": "scam",
+    "playbook_ref": "PLAYBOOK section 4"
+  },
+  {
+    "id": "J17",
+    "sign": "money_request",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Data entry assistant. The post says each hire pays a $30 registration and software fee before starting, refunded with the first pay."
+    },
+    "expected_call": "scam",
+    "playbook_ref": "PLAYBOOK section 4"
+  },
+  {
+    "id": "J18",
+    "sign": "new_and_unverified_only",
+    "facts": {
+      "freelancer": "Freelancer: a Filipino general virtual assistant. Profile optimized. Profile rate $6/hr. Does customer service and email support, admin work, personal assistant tasks, help desk tools such as Live Agent, some Freshdesk; learning Trello; can handle basic real estate admin. No technical setup of omnichannel, automation or chatbot systems. Has Connects.",
+      "job": "Email and calendar assistant for a small bakery. Hourly $8 to $12. Brand new client, payment unverified, no hires yet. Short plain post asking for help with the inbox. Posted 10 minutes ago, under 5 proposals. Nothing asks to leave Upwork or pay anything."
+    },
+    "expected_call": "not_scam",
+    "playbook_ref": "PLAYBOOK section 4"
+  }
+]

@@ -1,0 +1,46 @@
+[
+  {
+    "id": "W01",
+    "facts": {
+      "post": "Zendesk support job for a legal practice. Asks for Zendesk, manager potential, admin and operations, someone organized, good English.",
+      "client": "First name Alex, seen in past reviews.",
+      "freelancer": "First name Sam. Current client work uses Live Agent. Has used Freshdesk. Not much Zendesk. Studying Trello. Strong English, organized."
+    },
+    "reference": "Hi [client first name],\nHIRE ME. Zendesk savvy here, and I can also help you with FreshDesk and LiveAgent if that's something you also use. Adept with Trello as well. So yeah, I'm the freelancer you're looking for to handle the tasks and your people.\n[first name]",
+    "client_phrase": "Zendesk",
+    "playbook_ref": "PLAYBOOK D2 Proposal 1"
+  },
+  {
+    "id": "W02",
+    "facts": {
+      "post": "E-commerce customer service, 2 hours a day. The post opens with long-term collaboration and repeats long term later. About 50 proposals.",
+      "client": "No name visible.",
+      "freelancer": "First name Sam. Does email and customer service work now for an ongoing client."
+    },
+    "reference": "Hi there.\nHIRE ME if you want a LONG TERM COLLABORATION with someone that can carry out the tasks you mentioned above.\nLet's talk.\n[first name]",
+    "client_phrase": "long-term collaboration",
+    "playbook_ref": "PLAYBOOK D2 Proposal 2"
+  },
+  {
+    "id": "W03",
+    "facts": {
+      "post": "Assistent wanted to help build a learning platform. Must be highly pro active and write very well in english. The post misspells words.",
+      "client": "In Germany. First name Kim, seen in a past review.",
+      "freelancer": "First name Sam. Writes good English; the profile shows it. Proactive assistant work."
+    },
+    "reference": "Hi [client first name],\nLet me help you build your learning platform and turn it into an empire. Read my profile for you to gauge my proficiency in English and let's talk. *wink*\n[first name]",
+    "client_phrase": "learning platform",
+    "playbook_ref": "PLAYBOOK D2 Proposal 3"
+  },
+  {
+    "id": "W04",
+    "facts": {
+      "post": "QA tester wanted. The post mentions MS SharePoint.",
+      "client": "No name visible.",
+      "freelancer": "First name Sam. Experienced QA tester with a strong QA profile. Has never used MS SharePoint."
+    },
+    "reference": "Hey, I could be your nitty-gritty QA. Let's chat.",
+    "client_phrase": "QA",
+    "playbook_ref": "PLAYBOOK D2 Proposal 4"
+  }
+]
