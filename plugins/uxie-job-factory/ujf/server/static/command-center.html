@@ -182,6 +182,7 @@ td.bal.flash{animation:post .9s cubic-bezier(.16,1,.3,1)}
 .call{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:1.3}
 .call::before{content:"";width:3px;height:13px;border-radius:1px;background:currentColor}
 .call.go{color:var(--ok)}.call.wait{color:var(--warm)}.call.park{color:#3D5F8A}.call.skip{color:var(--faint)}.call.wording{color:var(--faint)}[hidden]{display:none!important}.call.scam{color:var(--danger)}
+.call.done{color:var(--faint);font-weight:500}.call.done::before{display:none}
 .status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--ground);color:var(--soft)}
 .status.active{background:var(--warm-tint);color:var(--warm)}
 .status.hired{background:#E1F1E7;color:var(--ok)}
@@ -349,7 +350,7 @@ input[type=checkbox]{accent-color:var(--bank);width:15px;height:15px}
       <div class="tools">
         <label class="search"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="6" r="4.2"/><path d="m9.2 9.2 3 3"/></svg><input id="q" type="search" placeholder="Search jobs and notes" aria-label="Search jobs and notes"></label>
         <span class="chipsel" id="sitechip">Site <select id="site" aria-label="Site"><option value="">any</option><option>Upwork</option><option>OnlineJobs</option></select></span>
-        <span class="chipsel" id="callchip">Call <select id="call" aria-label="Call"><option value="">any</option><option>Submit now</option><option>Wait</option><option>Park</option><option>Skip</option><option>Scam</option><option>Use for wording</option></select></span>
+        <span class="chipsel" id="callchip">Verdict <select id="call" aria-label="Verdict"><option value="">any</option><option>Submit now</option><option>Wait</option><option>Park</option><option>Skip</option><option>Scam</option><option>Use for wording</option></select></span>
         <button class="clear" id="clear" type="button" hidden>Clear filters</button>
         <span class="count" id="count"></span>
       </div>
@@ -421,6 +422,8 @@ const STAGES=['Sent','Viewed','Replied','Interview','Hired'];
 const OJP_STATUSES=['Sent','Replied','Interview','Hired','Dead'];
 const CALLS={submit_now:'Submit now',wait:'Wait',park:'Park',skip:'Skip',scam:'Scam',use_for_wording:'Use for wording'};
 const CALL_CLASS={'Submit now':'go','Wait':'wait','Park':'park','Skip':'skip','Scam':'scam','Use for wording':'wording'};
+/* once a row is sent, may have been sent (Unconfirmed), or is dead, its verdict is history, so it is muted */
+function verdictCell(r){return r.call?`<span class="call ${STAGES.includes(r.status)||['Dead','Unconfirmed'].includes(r.status)?'done':CALL_CLASS[r.call]}">${r.call}</span>`:''}
 const SITES={upwork:'Upwork',ojp:'OnlineJobs'};
 let S=null, rows=[];
 let view={stage:'All',q:'',site:'',call:'',sort:{key:'date',dir:-1},showGone:false};
@@ -577,7 +580,7 @@ const COLS=[
  {key:'date',label:'Posted',cls:'date',lock:true},
  {key:'job',label:'Job',cls:'job',lock:true},
  {key:'score',label:'Score',cls:'r',lock:true},
- {key:'call',label:'Call',lock:true},
+ {key:'call',label:'Verdict',lock:true},
  {key:'cost',label:'Cost',cls:'r',lock:true},
  {key:'status',label:'Status',edit:'select'},
  {key:'credit',label:'Credit',cls:'r money',edit:'money'},
@@ -613,7 +616,7 @@ function cell(r,c){
     case 'follow':v=fmtDate(r.follow);break;
     case 'job':v=`<span class="sitetag" title="${r.site}">${r.site==='Upwork'?'UW':'OJ'}</span><a href="#" data-job="${r.id}" title="${esc(r.job)}">${esc(r.job)}</a>`;break;
     case 'score':v=r.score??'n/a';break;
-    case 'call':v=r.call?`<span class="call ${CALL_CLASS[r.call]}">${r.call}</span>`:'';break;
+    case 'call':v=verdictCell(r);break;
     case 'cost':v=r.cost||'n/a';break;
     case 'status':{const k=r.status==='Hired'?'hired':r.status==='Dead'?'dead':'';v=`<span class="statusx ${k}">${stageGlyph(r.status)}${esc(r.status)}</span>`+(r.stamp?`<span class="stamp${stampFor===r.id?' land':''}">POSTED</span>`:'');break}
     case 'credit':v=r.credit?money2(Number(r.credit)):'';break;
@@ -859,7 +862,7 @@ const localDate=at=>{const d=new Date(at);return isNaN(d)?'':d.toLocaleDateStrin
 let lastFocus=null;
 function openPanel(id){const r=rows.find(x=>String(x.id)===String(id));if(!r)return;lastFocus=document.activeElement;
   $('#p-title').textContent=r.job;
-  $('#p-meta').innerHTML=`<span class="sitetag">${r.site==='Upwork'?'UW':'OJ'}</span>${r.site}<span>Score ${r.score??'n/a'}</span>${r.call?`<span class="call ${CALL_CLASS[r.call]}">${r.call}</span>`:''}<span class="statusx ${r.status==='Hired'?'hired':r.status==='Dead'?'dead':''}">${stageGlyph(r.status)}${esc(r.status)}</span>`;
+  $('#p-meta').innerHTML=`<span class="sitetag">${r.site==='Upwork'?'UW':'OJ'}</span>${r.site}<span>Score ${r.score??'n/a'}</span>${verdictCell(r)}<span class="statusx ${r.status==='Hired'?'hired':r.status==='Dead'?'dead':''}">${stageGlyph(r.status)}${esc(r.status)}</span>`;
   const why=r.reasons.split('\n').filter(x=>x.trim());
   const sent=r.text?(r.subject?`Subject: ${r.subject}\n\n`:'')+r.text:null;
   const hist=r.history.length?r.history.map(h=>[localDate(h.at),h.stage==='hired'&&r.credit?`Hired, $${money2(Number(r.credit))} posted`:h.stage==='sent'?'Sent with '+(r.cost||'no cost'):STEP[h.stage]]):[[fmtDate(r.date),'Judged: '+(r.call||'no call')]];

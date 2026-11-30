@@ -324,3 +324,13 @@ class T51HookedFlowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class T54VersionTest(unittest.TestCase):
+    def test_versions_agree_with_readme(self):
+        import json
+        root = Path(__file__).resolve().parents[3]
+        v = {json.loads((root / "plugins" / p / ".claude-plugin" / "plugin.json").read_text())["version"]
+             for p in ("uxie-job-factory", "uxie-job-factory-ojp")}
+        self.assertEqual(v, {"0.2.1"})
+        self.assertIn("**Status:** version 0.2.1,", (root / "README.md").read_text())

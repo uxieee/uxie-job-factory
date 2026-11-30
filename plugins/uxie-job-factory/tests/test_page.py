@@ -250,5 +250,43 @@ class StyleCardsTest(unittest.TestCase):
         self.assertIn('<div class="grid2" id="styles"></div>', html)
 
 
+class VerdictTest(unittest.TestCase):
+    """T53: the column is "Verdict", and a verdict on a row that is or may be sent (or dead) is muted."""
+
+    def cell(self, status, call="Submit now"):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is needed for this test (CI installs it)")
+        html = PAGE.read_text(encoding="utf-8")
+        start = html.index("const STAGES=")
+        code = html[start:html.index("\n", html.index("function verdictCell("))]
+        out = subprocess.run([node, "-e", code + ";process.stdout.write(verdictCell(%s))" % json.dumps(
+            {"status": status, "call": call})], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout
+
+    def test_not_yet_sent_rows_keep_the_coloured_call(self):
+        for status in ("Not sent", "Saved"):
+            self.assertEqual(self.cell(status), '<span class="call go">Submit now</span>')
+
+    def test_sent_or_further_or_dead_rows_are_muted(self):
+        for status in ("Unconfirmed", "Sent", "Viewed", "Replied", "Interview", "Hired", "Dead"):
+            self.assertEqual(self.cell(status), '<span class="call done">Submit now</span>', status)
+
+    def test_no_call_is_empty(self):
+        self.assertEqual(self.cell("Sent", ""), "")
+
+    def test_muted_style_has_faint_ink_and_no_bar(self):
+        html = PAGE.read_text(encoding="utf-8")
+        self.assertIn(".call.done{color:var(--faint);font-weight:500}.call.done::before{display:none}", html)
+
+    def test_column_and_filter_say_verdict(self):
+        html = PAGE.read_text(encoding="utf-8")
+        self.assertIn("{key:'call',label:'Verdict',lock:true}", html)
+        self.assertIn('<span class="chipsel" id="callchip">Verdict <select id="call" aria-label="Verdict">', html)
+        self.assertNotIn("label:'Call'", html)
+        self.assertIn("case 'call':v=verdictCell(r);break;", html)
+        self.assertIn('${verdictCell(r)}<span class="statusx', html)  # the details panel follows the same rule
+
+
 if __name__ == "__main__":
     unittest.main()
