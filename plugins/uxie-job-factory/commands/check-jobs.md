@@ -28,4 +28,6 @@ Save wait and park jobs and hide skips and scams in one batch at the end, as the
 
 ## Results
 
-Give each job its call with reasons, and a KISS draft for those worth sending. The user says which to send. Then take them one at a time: final preview with letter, bid, boost, and Connects or Apply Points, wait for "send N", then the pop-up.
+Give each job its call with reasons. For those worth sending, show 2 or 3 openings each, as the writing skill says, numbered by job and opening, with your pick marked. One reply covers the whole run, such as "job 1: opening 2, job 2: opening 1, job 3: none, too stiff". Then record the openings and draft. If the user will not send a job, judge it again with `call` `skip` (or mark its draft dead) so it frees its style slot, and tell them so.
+
+The user says which to send, and nothing is sent without that. Then take them one at a time: final preview with letter, bid, boost, and Connects or Apply Points, wait for "send N", then the pop-up.

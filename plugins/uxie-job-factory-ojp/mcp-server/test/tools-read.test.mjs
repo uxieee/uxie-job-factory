@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeHandlers } from '../core/tools.mjs';
+import { tempDir } from './tmp.mjs';
 
 const fx = (n) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
 const gwWith = (routes) => () => ({
@@ -12,7 +13,7 @@ const gwWith = (routes) => () => ({
   api: async (m, path, o = {}) => routes.api(m, path, o),
   classify: () => null,
 });
-const tmpState = () => join(mkdtempSync(join(tmpdir(), 'ojp-state-')), 'state.json');
+const tmpState = () => join(tempDir('ojp-state-'), 'state.json');
 const state = { sessionFile: '/nonexistent', stateFile: '/tmp/ojp-test-state.json' };
 
 test('search_jobs refuses an unknown skill id before touching the network', async () => {

@@ -3,11 +3,12 @@
 // an injected `fetchCookies` so the copy + cleanup plumbing is tested without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { jarFromCdpCookies, readCookiesViaChrome, profileDirOf } from '../scripts/chrome-cdp.mjs';
 import { decryptValue, deriveKey, MOCK_KEYCHAIN_PASSWORD, UnsupportedCookieVersion } from '../scripts/cookie-store.mjs';
+import { tempDir } from './tmp.mjs';
 
 const cdp = (domain, name, value, expires = -1) => ({ domain, name, value, expires });
 
@@ -34,7 +35,7 @@ test('profileDirOf finds the user-data-dir two levels above Default/Cookies', ()
 });
 
 test('readCookiesViaChrome copies the store to a temp dir, hands it to the fetcher, then removes it', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'ojp-cdp-test-'));
+  const base = tempDir('ojp-cdp-test-');
   try {
     mkdirSync(join(base, 'prof', 'Default'), { recursive: true });
     writeFileSync(join(base, 'prof', 'Local State'), '{}');
@@ -58,7 +59,7 @@ test('readCookiesViaChrome copies the store to a temp dir, hands it to the fetch
 });
 
 test('readCookiesViaChrome removes the temp copy even when the fetcher fails', async () => {
-  const base = mkdtempSync(join(tmpdir(), 'ojp-cdp-test-'));
+  const base = tempDir('ojp-cdp-test-');
   try {
     mkdirSync(join(base, 'prof', 'Default'), { recursive: true });
     writeFileSync(join(base, 'prof', 'Default', 'Cookies'), 'db');

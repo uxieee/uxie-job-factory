@@ -151,11 +151,114 @@ def _judge(args, conn):
     return {"job_pk": facts.record(conn, **{name: record.get(name) for name in names})}
 
 
+_HOOK_CHARS = 240     # a longer hook block needs a reason the user gets to read
+
+
+def _filled(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _draft_checks(conn, data) -> dict:
+    """Every rule a letter must pass before it is saved. Returns what to report with it."""
+    job_pk = data["job_pk"]
+    job = conn.execute("SELECT site FROM jobs WHERE id = ?", (job_pk,)).fetchone()
+    if job is None:
+        raise ValueError("no job %s" % job_pk)
+    if facts.reading(conn, job_pk) is None:
+        raise ValueError("no reading is saved for job %s. Read the post and record the "
+                         "reading before drafting." % job_pk)
+    if not _filled(data.get("grabber")):
+        raise ValueError("grabber is required: say what in the opening grabs attention "
+                         "and why it fits this post")
+    text = data["text"]
+    if not _filled(text):
+        raise ValueError("text must be a non-blank string")
+    style = data.get("style")
+    if style not in ledger.STYLES:
+        raise ValueError("style must be \"A\" or \"B\"")
+    out = {"style": style}
+    expected = ledger.expected_style(conn, job_pk)
+    if expected is None:
+        raise ValueError("job %s has no style yet. Run: ujf style next --site %s --job %s"
+                         % (job_pk, job["site"], job_pk))
+    if style != expected:
+        if not _filled(data.get("style_reason")):
+            raise ValueError("job %s is due style %s, not %s. Use %s, or give a style_reason."
+                             % (job_pk, expected, style, expected))
+        out["style_reason"] = data["style_reason"]
+    if len(text.strip()) > _HOOK_CHARS:
+        if not _filled(data.get("over_reason")):
+            raise ValueError("the hook block is %d characters, over %d. Cut it, or give an "
+                             "over_reason." % (len(text.strip()), _HOOK_CHARS))
+        out["over_reason"] = data["over_reason"]
+    answers = data.get("answers")
+    if answers is not None:
+        if not isinstance(answers, list) or not all(_filled(a) for a in answers):
+            raise ValueError("answers must be a list of non-blank strings")
+        if answers:
+            out["answers"] = [_cut(a, _PREVIEW_CHARS) for a in answers]
+    code_word = data.get("code_word")
+    if code_word is not None and not isinstance(code_word, str):
+        raise ValueError("code_word must be a string")
+    out["echoes"] = ledger.check_opening(conn, job_pk, text, code_word)
+    return out
+
+
 def _draft(args, conn):
-    keys = ("job_pk", "subject", "text")
-    data = _object(args.json_file, keys, keys)
-    return {"application_id": ledger.create_draft(conn, data["job_pk"], data["subject"],
-                                                  data["text"])}
+    # answers is only measured: it sits below the hook block, which is what text holds.
+    required = ("job_pk", "subject", "text")
+    data = _object(args.json_file, required, required + (
+        "grabber", "style", "style_reason", "over_reason", "answers", "code_word"))
+    checked = _draft_checks(conn, data)
+    out = {"application_id": ledger.create_draft(
+        conn, data["job_pk"], data["subject"], data["text"], data.get("code_word"),
+        data["style"])}
+    out.update(_measure(data["text"]))
+    out.update(checked)
+    return out
+
+
+# What a client sees of a proposal in their list, and the length his real proposals stay under.
+# Both are his figures (about 180 in 2024; real ones ran 130 to 240), not verified by Upwork.
+_PREVIEW_CHARS = 180
+_LONG_CHARS = 260
+# [ours] About what an OnlineJobs subject line shows; the employer inbox layout is unverified.
+_SUBJECT_CHARS = 60
+
+
+def _cut(text: str, limit: int) -> dict:
+    flat = " ".join(text.split())
+    return {"chars": len(text), "preview": flat[:limit], "cut": len(flat) > limit}
+
+
+def _measure_command(args) -> int:
+    """Measure candidate openings as a client would see them. Opens no database."""
+    try:
+        data = _object(args.json_file, ("site", "candidates"), ("site", "candidates", "subject"))
+        site, candidates = data["site"], data["candidates"]
+        if site not in ("upwork", "ojp"):
+            raise _Failed("site must be upwork or ojp")
+        if (not isinstance(candidates, list) or not candidates
+                or not all(isinstance(c, str) for c in candidates)):
+            raise _Failed("candidates must be a non-empty list of texts")
+        if "subject" in data and (site != "ojp" or not isinstance(data["subject"], str)):
+            raise _Failed("subject is a text, and only for ojp")
+        out = {"site": site, "candidates": [_cut(c, _PREVIEW_CHARS) for c in candidates]}
+        if "subject" in data:
+            out["subject"] = _cut(data["subject"], _SUBJECT_CHARS)
+    except (_Failed, ValueError, OSError) as error:
+        _emit({"error": str(error)})
+        return 1
+    _emit(out)
+    return 0
+
+
+def _measure(text):
+    """Length of a letter and the part a client sees before clicking."""
+    text = text if isinstance(text, str) else ""
+    flat = " ".join(text.split())
+    return {"chars": len(text), "preview": flat[:_PREVIEW_CHARS],
+            "preview_cut": len(flat) > _PREVIEW_CHARS, "long": len(text) > _LONG_CHARS}
 
 
 def _await(args, conn):
@@ -203,6 +306,20 @@ def _await(args, conn):
 def _readback(args, conn):
     return {"application_id": args.app,
             "state": ledger.on_readback(conn, args.app, args.found == "true")}
+
+
+def _hooks(args, conn):
+    if args.verb == "list":
+        return {"hooks": ledger.latest_hooks(conn)}
+    # site and time are not inputs: they come from the job and the clock.
+    required = ("job_pk", "gist", "preview", "stands_on", "verdict", "reason", "style")
+    data = _object(args.json_file, required, required + ("final_preview", "application_id"))
+    return {"hook_id": ledger.add_hook(conn, **data)}
+
+
+def _style(args, conn):
+    return {"job_pk": args.job, "site": args.site,
+            "style": ledger.next_style(conn, args.site, args.job)}
 
 
 def _event(args, conn):
@@ -265,6 +382,17 @@ def _now() -> str:
 
 def _paste_sent(args, conn):
     return {"application_id": args.app, "state": ledger.paste_sent(conn, args.app)}
+
+
+def _sent(args, conn):
+    ref = args.site_ref.strip()
+    return {"application_id": args.app, "state": ledger.record_sent(conn, args.app, ref),
+            "site_ref": ref}
+
+
+def _sent_args(parser):
+    _app_args(parser)
+    parser.add_argument("--site-ref", required=True)
 
 
 def _worksheet(args, conn):
@@ -419,6 +547,12 @@ def _proof_args(parser):
     verb("remove").add_argument("--id", type=int, required=True)
 
 
+def _style_args(parser):
+    verb = _verbs(parser)("next")
+    verb.add_argument("--site", choices=("upwork", "ojp"), required=True)
+    verb.add_argument("--job", type=int, required=True)
+
+
 def _scoreboard_args(parser):
     parser.add_argument("verb", choices=("start", "stop"))
 
@@ -429,6 +563,8 @@ register("prune", _command(_prune), "delete Upwork values older than 30 days")
 register("stuck", _command(_stuck), "applications whose send is unconfirmed")
 register("judge", _command(_judge), "show a job fact sheet or record a call", _judge_args)
 register("draft", _command(_draft), "save a drafted application", _file_argument)
+register("measure", _measure_command, "measure candidate openings (writes nothing)",
+         _file_argument)
 register("await", _command(_await), "add an item that waits for the user's yes", _file_argument)
 register("readback", _command(_readback), "record whether a send shows on the site", _readback_args)
 register("event", _command(_event), "record a stage for an application", _event_args)
@@ -439,10 +575,16 @@ register("migrate", _command(_migrate), "import old application logs", _migrate_
 register("profile-change", _command(_profile_change), "note a profile change, or list them", _profile_args)
 register("paste-sent", _command(_paste_sent),
          "record an OnlineJobs draft the user sent by hand", _app_args)
+register("sent", _command(_sent),
+         "record a send the site's read-back proved (Upwork proposal id or OJP thread hash)",
+         _sent_args)
 register("worksheet", _command(_worksheet), "save or list worksheet answers", _worksheet_args)
 register("proof", _command(_records), "add, list or remove proof points", _proof_args)
 register("keywords", _command(_records), "add or list the word bank", _record_args)
 register("qbank", _command(_records), "add or list screening answers", _record_args)
+register("hooks", _command(_hooks), "add or list the openings the user picked or rejected",
+         _record_args)
+register("style", _command(_style), "the writing style a job is due", _style_args)
 register("scoreboard", _scoreboard, "start or stop the command center page", _scoreboard_args)
 
 

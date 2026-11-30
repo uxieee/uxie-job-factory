@@ -278,6 +278,17 @@ class StateTest(_Base):
         self.assertEqual([r["sent"] for r in i["week"]["rows"][-2:]], [1, 1])
 
 
+class StylesTest(_Base):
+    def test_state_carries_the_per_site_style_counts(self):
+        self.add(style="A", stages=("sent", "viewed", "replied"))
+        self.add(site="ojp", style="B", stages=("sent",), cost=1)
+        styles = api.state(self.conn, TODAY)["styles"]
+        self.assertEqual(styles, api.funnel.style_stats(self.conn))
+        self.assertEqual([(x["site"], x["style"], x["sent"], x["opened"], x["replied"]) for x in styles],
+                         [("upwork", "A", 1, 1, 1), ("upwork", "B", 0, 0, 0),
+                          ("ojp", "A", 0, None, 0), ("ojp", "B", 1, None, 0)])
+
+
 class TitleTest(unittest.TestCase):
     def test_titles_steady_within_three_points(self):
         for first, last in ((20, 20), (20, 22), (20, 18)):
@@ -430,6 +441,14 @@ class SettingTest(_Base):
         self.assertEqual(sorted(r["field"] for r in self.edit_rows()), sorted(good))
         self.assertTrue(all(r["tbl"] == "settings" for r in self.edit_rows()))
         self.assertEqual({k: api.state(self.conn, TODAY)["settings"][k] for k in good}, good)
+
+    def test_connects_budget_can_be_null_for_no_cap(self):
+        self.assertEqual(self.save("connects_budget_week", None)[0], 200)
+        self.assertIsNone(settings.get(self.conn, "connects_budget_week"))
+        state = api.state(self.conn, TODAY)
+        self.assertIsNone(state["settings"]["connects_budget_week"])
+        self.assertIsNone(state["meters"]["connects_budget"])
+        self.assertEqual(len(self.edit_rows()), 1)
 
     def test_phase_two_since_can_be_cleared(self):
         self.assertEqual(self.save("phase_two_since", "2026-11-20")[0], 200)

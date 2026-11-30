@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, mkdirSync, rmSync, utimesSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCipheriv, createHash } from 'node:crypto';
-import { decryptValue, deriveKey, readCookies, chromeTimeToIso, findCookieStore, MOCK_KEYCHAIN_PASSWORD } from '../scripts/cookie-store.mjs';
+import { decryptValue, deriveKey, readCookies, chromeTimeToIso, findCookieStore, MOCK_KEYCHAIN_PASSWORD, UnsupportedCookieVersion } from '../scripts/cookie-store.mjs';
+import { tempDir } from './tmp.mjs';
 
 const encrypt = (key, value, host, withHash) => {
   const c = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, 0x20));
@@ -17,7 +18,7 @@ test('decrypts a mock-keychain Chrome cookie store, with and without the Chrome 
   const key = deriveKey(MOCK_KEYCHAIN_PASSWORD);
   assert.equal(decryptValue(key, encrypt(key, 'hello', '.onlinejobs.ph', false), '.onlinejobs.ph'), 'hello');
   assert.equal(decryptValue(key, encrypt(key, 'hello', '.onlinejobs.ph', true), '.onlinejobs.ph'), 'hello');
-  const dir = mkdtempSync(join(tmpdir(), 'ojp-cookie-'));
+  const dir = tempDir('ojp-cookie-');
   const db = new DatabaseSync(join(dir, 'Cookies'));
   db.exec('create table cookies (host_key text, name text, encrypted_value blob, expires_utc integer, path text, is_httponly integer)');
   const ins = db.prepare('insert into cookies values (?,?,?,?,?,?)');
@@ -40,7 +41,7 @@ test('decrypts a mock-keychain Chrome cookie store, with and without the Chrome 
 
 test('a store with zero rows for the host filter returns an empty jar, not a thrown error', () => {
   const key = deriveKey(MOCK_KEYCHAIN_PASSWORD);
-  const dir = mkdtempSync(join(tmpdir(), 'ojp-cookie-empty-'));
+  const dir = tempDir('ojp-cookie-empty-');
   const db = new DatabaseSync(join(dir, 'Cookies'));
   db.exec('create table cookies (host_key text, name text, encrypted_value blob, expires_utc integer, path text, is_httponly integer)');
   const ins = db.prepare('insert into cookies values (?,?,?,?,?,?)');
@@ -76,7 +77,7 @@ function makeProfile(baseDir, profileName, { withHostRow, mtimeOffsetMs = 0 } = 
 }
 
 test('findCookieStore: only one of several profiles carries rows for the host, that one is chosen', () => {
-  const base = mkdtempSync(join(tmpdir(), 'ojp-devtools-base-'));
+  const base = tempDir('ojp-devtools-base-');
   makeProfile(base, 'chrome-profile', { withHostRow: false });
   makeProfile(base, 'profile-cj-jones', { withHostRow: false });
   const winner = makeProfile(base, 'profile-misc', { withHostRow: true });
@@ -89,7 +90,7 @@ test('findCookieStore: only one of several profiles carries rows for the host, t
 });
 
 test('findCookieStore: two profiles carry rows for the host, the most recently modified wins', () => {
-  const base = mkdtempSync(join(tmpdir(), 'ojp-devtools-base-'));
+  const base = tempDir('ojp-devtools-base-');
   makeProfile(base, 'profile-stale', { withHostRow: true, mtimeOffsetMs: -60 * 60 * 1000 });
   const winner = makeProfile(base, 'profile-fresh', { withHostRow: true, mtimeOffsetMs: 0 });
 
@@ -100,7 +101,7 @@ test('findCookieStore: two profiles carry rows for the host, the most recently m
 });
 
 test('findCookieStore: no profile carries rows for the host, reports unchosen, still names a real path (never throws)', () => {
-  const base = mkdtempSync(join(tmpdir(), 'ojp-devtools-base-'));
+  const base = tempDir('ojp-devtools-base-');
   makeProfile(base, 'profile-a', { withHostRow: false });
   makeProfile(base, 'profile-b', { withHostRow: false });
 
@@ -114,7 +115,7 @@ test('findCookieStore: no profile carries rows for the host, reports unchosen, s
 });
 
 test('findCookieStore: a missing chrome-devtools-mcp base directory falls back to the default path cleanly', () => {
-  const missingBase = join(mkdtempSync(join(tmpdir(), 'ojp-devtools-missing-')), 'does-not-exist');
+  const missingBase = join(tempDir('ojp-devtools-missing-'), 'does-not-exist');
   const fallback = join(missingBase, 'chrome-profile', 'Default', 'Cookies');
   const r = findCookieStore({ domain: 'onlinejobs.ph', baseDir: missingBase, fallback });
   assert.equal(r.dbPath, fallback);
@@ -125,7 +126,7 @@ test('findCookieStore: a missing chrome-devtools-mcp base directory falls back t
 
 test('only onlinejobs.ph and its subdomains are read, and a duplicate name resolves to the www host', () => {
   const key = deriveKey(MOCK_KEYCHAIN_PASSWORD);
-  const dir = mkdtempSync(join(tmpdir(), 'ojp-cookie-hosts-'));
+  const dir = tempDir('ojp-cookie-hosts-');
   try {
     const db = new DatabaseSync(join(dir, 'Cookies'));
     db.exec(emptyCookiesSchema);
@@ -141,3 +142,32 @@ test('only onlinejobs.ph and its subdomains are read, and a duplicate name resol
     assert.equal(r.cookies.ci_session.value, 'REAL');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// T25: a profile upgraded to Chrome 158 keeps old v10 rows and writes new v11 rows. Any v11 row
+// must send connect.mjs to the headless Chrome fallback, before any Keychain prompt.
+const v11 = (value) => Buffer.concat([Buffer.from('v11'), Buffer.from(value)]);
+function mixedStore(rows) {
+  const dir = tempDir('ojp-cookie-mixed-');
+  const db = new DatabaseSync(join(dir, 'Cookies'));
+  db.exec('create table cookies (host_key text, name text, encrypted_value blob, expires_utc integer, path text, is_httponly integer)');
+  const ins = db.prepare('insert into cookies values (?,?,?,?,?,?)');
+  for (const [host, name, blob] of rows) ins.run(host, name, blob, 0n, '/', 1);
+  db.close();
+  return dir;
+}
+
+for (const [label, order] of [['v10 first', ['v10', 'v11']], ['v11 first', ['v11', 'v10']], ['v11 only', ['v11']]]) {
+  test(`a store with any v11 row throws UnsupportedCookieVersion (${label}), with or without passwords`, () => {
+    const key = deriveKey(MOCK_KEYCHAIN_PASSWORD);
+    const rows = order.map((v, i) => v === 'v10'
+      ? ['.onlinejobs.ph', `_ga${i}`, encrypt(key, 'GA', '.onlinejobs.ph', true)]
+      : ['www.onlinejobs.ph', `ci_session${i}`, v11('opaque')]);
+    const dir = mixedStore(rows);
+    try {
+      for (const passwords of [[MOCK_KEYCHAIN_PASSWORD], ['wrong-password', MOCK_KEYCHAIN_PASSWORD]]) {
+        assert.throws(() => readCookies({ dbPath: join(dir, 'Cookies'), domain: 'onlinejobs.ph', passwords }),
+          (e) => e instanceof UnsupportedCookieVersion && e.version === 'v11');
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+}

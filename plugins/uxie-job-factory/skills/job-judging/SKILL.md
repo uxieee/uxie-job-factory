@@ -20,10 +20,14 @@ Run with `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"` in front. Input files go in the `t
 - `python3 -m ujf settings get search_terms`, and the same for `terms_per_run`, `opens_per_run`, `rate`, `rate_floor`, `connects_budget_week`.
 - `python3 -m ujf keywords add --json-file <file>` for words from `use_for_wording` posts: `phrase` (a few words), `count`, `source`, `note`, and `excerpt` only for a longer quote, which is deleted after 30 days.
 - `python3 -m ujf judge sheet --json-file <file>` with `{"job": {...}}`. Keys it reads: `hire_rate_percent`, `open_jobs`, `total_spent`, `total_hires`, `avg_hourly_paid`, `posted_minutes_ago`, `proposals_tier`, `interviewing`, `invites_sent`, `connects_cost`, `budget_type` (`hourly` or `fixed`), `budget_min`, `budget_max`. Upwork returns `proposals_tier` only on search rows (`get` has none), so carry it from the search row into the sheet. Set `budget_type` from `job_type` on the search row; for a job you only opened with `get`, use `contractTerms.contractType`. Pass money values exactly as the tool returned them, such as "$1,198.34", and do not convert them. Leave out anything the tools did not return. Never put zero for a missing value. Show its `lines` as they are.
-- `python3 -m ujf judge record --json-file <file>`. Required: `site` (`upwork`), `job_id`, `label`, `call`. Optional: `link`, `reasons`, `sheet` (the object `judge sheet` printed), `bid`, `cost`, `cost_unit` (`connects`), `minutes_after_post`, `upwork_title`, `upwork_posted_at`. It prints `job_pk`.
+- `python3 -m ujf judge record --json-file <file>`. Required: `site` (`upwork`), `job_id`, `label`, `call`. Optional: `link`, `reasons`, `sheet` (the object `judge sheet` printed), `bid`, `cost`, `cost_unit` (`connects`), `minutes_after_post`, `reading`, `upwork_title`, `upwork_posted_at`. It prints `job_pk`.
   - `job_id` is the numeric job id as a string, exactly what will later go in `params.job_reference`.
   - `call` is one of `submit_now`, `wait`, `park`, `skip`, `use_for_wording`, `scam`.
+  - `bid`, `cost` and `minutes_after_post` are JSON numbers, such as 20, never text such as "$20".
+  - `reading` is required before any draft. It is an object with `client`, `sees_first`, `entry`, `crowd`, `fact`, `register` and, if useful, `why`, all as text, written as "Reading the post" in `rules/kiss-upwork.md` says. `entry` is the only field that may quote the post (15 words or fewer), and that quote is deleted after 30 days. Write every other field in your own words. `fact` is "none" when no true fact answers the post.
   - `label` is your own short description, such as "GHL automation, dental clinic". Never copy the post's title or text into `label` or `reasons`.
+
+- When `connects_budget_week` is null, there is no cap. Judge on fit and freshness only, never say "over budget" or "budget left", and never skip or hold back a job because of how many Connects have been spent. The hard stops and the quality bar stay as they are. Still pass `connects_cost` to the sheet and record the cost, so spending is tracked.
 
 ## Tools
 
@@ -48,7 +52,7 @@ Upwork tools take `{action, org_uid, params}`.
 3. Upwork's tools do not show when the client last viewed the job. For a shortlisted job, ask the user to read "last viewed" and "interviewing" off the job page. If they cannot, say you are using proxies.
 4. A missing must-have goes to the truth check: ask which part the user covers.
 5. Give one of the six outcomes with reasons, and a bid inside the client's range when it is submit now. The helper score only sorts.
-6. Run `judge record`.
+6. Run `judge record`. Add the `reading` for every job that may get a draft (`submit_now`, `wait` or `park`), while the post is in front of you. `skip` and `scam` need none. Do not call `style next` here: it belongs to writing.
 7. Then act on the call. Make no `save_job` call yet; they all wait for the batch:
    - `wait` or `park`: note it for the batch.
    - `skip` or `scam`: note it for the batch.

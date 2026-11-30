@@ -25,7 +25,7 @@ DEFAULTS = {
     "rate_floor": None,
     "rate_ladder": [],
     "hours_per_week": None,
-    "connects_budget_week": 150,
+    "connects_budget_week": 150,      # null means no cap
     "ap_policy": 3,
     "ojp_mode": "none",               # connected | paste | none
     "search_terms": [],

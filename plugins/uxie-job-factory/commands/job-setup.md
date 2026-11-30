@@ -41,7 +41,8 @@ Ask, and save each with `python3 -m ujf settings set <key> --json-file <file>`:
 - `settings set goal_start_date` and `settings set goal_target_date` as YYYY-MM-DD
 - `settings set sites_counted`: which sites count toward the goal
 - `settings set rate`, `settings set rate_floor`, `settings set rate_ladder` (the steps they plan to raise through)
-- `settings set hours_per_week`, `settings set connects_budget_week`
+- `settings set hours_per_week`
+- The weekly Connects budget is optional, and leaving it empty means no cap. Say so when you ask, and do not suggest a number. Save it with `settings set connects_budget_week`: their number, or, if they leave it empty, `settings set connects_budget_week` with a file holding `null`. Do not skip that save, because an unsaved setting may still hold a default.
 
 Offer `settings set freelancer_plus_reminder_at` if they want that reminder.
 

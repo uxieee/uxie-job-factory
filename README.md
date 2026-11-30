@@ -4,14 +4,14 @@ A Claude Code plugin for Filipino freelancers, or anyone else, looking for work 
 
 There is no affiliation with Upwork or OnlineJobs.ph. Neither company made, reviewed or endorsed this plugin.
 
-**Status:** version 0.1.1. The tests use made-up data. The Upwork flows (judging, proposals with attachments, sends, the scoreboard) have been used live on one real account. The OnlineJobs.ph send was proven live once. Expect rough edges, and check every pop-up.
+**Status:** version 0.2.0, in live use on real Upwork and OnlineJobs.ph accounts since November 2026. Expect rough edges.
 
 ## Read this first: the terms risk
 
 These are real risks to your own account. Decide for yourself before you install.
 
 - **Upwork:** section 5.9 of Upwork's API and MCP Terms (v2.5, 6 November 2026) bans agents from scoring or ranking job postings on their own criteria. This plugin does give each job a helper score and a call. The author accepted that risk for their own account. You choose it for yours. You approve every send, and the plugin does not poll or bulk pull.
-- **OnlineJobs.ph:** the site's terms ban automated means, and the site warns that copy-pasted or mass applications can get an account banned. Connected mode uses a local server with your own login and reads that login from your Chrome profile. Paste mode does not connect to the site: you paste in jobs and send by hand. You can also leave OnlineJobs off.
+- **OnlineJobs.ph:** the site's terms ban automated means. Connected mode uses a local server with your own login. Paste mode does not connect to the site: you paste in jobs and send by hand. You can also leave OnlineJobs off.
 
 ## What it does
 
@@ -106,7 +106,3 @@ python3 scripts/check_identifiers.py
 ```
 
 The tests use made-up data and make no calls to Upwork or OnlineJobs.ph. CI runs the same three checks with Python 3.9.
-
-## License
-
-MIT. See [LICENSE](LICENSE). The playbook in `reference/PLAYBOOK.md` is built from Molongski's material and shared with his OK; his videos and kit remain his.

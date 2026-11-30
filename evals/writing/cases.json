@@ -1,6 +1,7 @@
 [
   {
     "id": "W01",
+    "retired": true,
     "facts": {
       "post": "Zendesk support job for a legal practice. Asks for Zendesk, manager potential, admin and operations, someone organized, good English.",
       "client": "First name Alex, seen in past reviews.",
@@ -12,6 +13,7 @@
   },
   {
     "id": "W02",
+    "retired": true,
     "facts": {
       "post": "E-commerce customer service, 2 hours a day. The post opens with long-term collaboration and repeats long term later. About 50 proposals.",
       "client": "No name visible.",
@@ -23,6 +25,7 @@
   },
   {
     "id": "W03",
+    "retired": true,
     "facts": {
       "post": "Assistent wanted to help build a learning platform. Must be highly pro active and write very well in english. The post misspells words.",
       "client": "In Germany. First name Kim, seen in a past review.",
@@ -34,6 +37,7 @@
   },
   {
     "id": "W04",
+    "retired": true,
     "facts": {
       "post": "QA tester wanted. The post mentions MS SharePoint.",
       "client": "No name visible.",

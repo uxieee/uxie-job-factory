@@ -1,0 +1,140 @@
+[
+ {
+  "id": "H01",
+  "cluster": "clinic-automation",
+  "site": "upwork",
+  "style": "A",
+  "fit": "full",
+  "planted_entry": "our front desk drowns in missed calls",
+  "facts": {
+   "post": "Dental clinic needs a GoHighLevel person. Honestly our front desk drowns in missed calls and by the time we ring back they have booked somewhere else. Set up follow-up so no patient slips away.",
+   "client": "Owner of one clinic, 3 hires, writes casually, 15 to 20 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a text-back flow for one clinic that answers a missed call within a minute"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  }
+ },
+ {
+  "id": "H02",
+  "cluster": "clinic-automation",
+  "site": "upwork",
+  "style": "B",
+  "fit": "full",
+  "planted_entry": "last person left us workflows nobody can explain",
+  "facts": {
+   "post": "GoHighLevel help for a dental group. The last person left us workflows nobody can explain and we are scared to touch them. We need them mapped, fixed and written down.",
+   "client": "Operations lead, 12 hires, structured post, 20 to 50 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a text-back flow for one clinic that answers a missed call within a minute"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  }
+ },
+ {
+  "id": "H03",
+  "cluster": "clinic-automation",
+  "site": "upwork",
+  "style": "A",
+  "fit": "partial",
+  "planted_entry": "Patients ghost us after the free consult",
+  "facts": {
+   "post": "Looking for a GoHighLevel and Salesforce expert for our implant clinic. Patients ghost us after the free consult. Must have Salesforce experience to keep both systems in step.",
+   "client": "Small direct client, first hire, plain English, fewer than 5 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a text-back flow for one clinic that answers a missed call within a minute"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ],
+    "lacks": [
+     "Salesforce"
+    ]
+   }
+  }
+ },
+ {
+  "id": "H04",
+  "cluster": "store-support",
+  "site": "ojp",
+  "style": "B",
+  "fit": "full",
+  "planted_entry": "Refund emails pile up over the weekend",
+  "facts": {
+   "post": "Customer support VA for our online candle shop. Refund emails pile up over the weekend and Monday is a mess. You will clear the inbox in Gorgias and flag problem orders. Tell us your hours.",
+   "client": "Employer with a small team, friendly tone",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Two years answering order and refund emails for one online store"
+    ],
+    "tools": [
+     "Gorgias",
+     "Shopify"
+    ]
+   }
+  }
+ },
+ {
+  "id": "H05",
+  "cluster": "store-support",
+  "site": "ojp",
+  "style": "A",
+  "fit": "full",
+  "planted_entry": "customers keep asking where is my order",
+  "facts": {
+   "post": "We sell pet gear and need email support. All day customers keep asking where is my order and we answer each one by hand. Shopify experience wanted. Long term.",
+   "client": "Solo owner, blunt, short sentences",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Two years answering order and refund emails for one online store"
+    ],
+    "tools": [
+     "Gorgias",
+     "Shopify"
+    ]
+   }
+  }
+ },
+ {
+  "id": "H06",
+  "cluster": "store-support",
+  "site": "ojp",
+  "style": "B",
+  "fit": "partial",
+  "planted_entry": "Our reviews took a hit last month",
+  "facts": {
+   "post": "Support specialist for a skincare store. Our reviews took a hit last month and we want replies that calm people down. Email in Gorgias plus live phone support every afternoon.",
+   "client": "Employer with a hiring process, detailed post",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Two years answering order and refund emails for one online store"
+    ],
+    "tools": [
+     "Gorgias",
+     "Shopify"
+    ],
+    "lacks": [
+     "Live phone support"
+    ]
+   }
+  }
+ }
+]

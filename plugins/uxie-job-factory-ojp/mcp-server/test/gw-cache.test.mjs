@@ -5,11 +5,12 @@
 // RECONNECT remediation promised the retry would work. These tests pin the invalidation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeGatewayFactory } from '../core/gw-cache.mjs';
 import { writeSession } from '../core/session.mjs';
+import { tempDir } from './tmp.mjs';
 
 const sessionJson = (ci) => ({ version: 1, cookies: { ci_session: ci, ojv2hs: 'v', cf_clearance: 'c' }, jobseekerId: 1, capturedAt: new Date().toISOString() });
 
@@ -47,7 +48,7 @@ test('the public and session gateways are cached separately and invalidate indep
 
 test('an absent session file stamps without throwing, and appearing later invalidates the cache', () => {
   let built = 0;
-  const dir = mkdtempSync(join(tmpdir(), 'ojp-gw-'));
+  const dir = tempDir('ojp-gw-');
   const sessionFile = join(dir, 'session.json');
   const makeGw = makeGatewayFactory({ sessionFile, makeGateway: () => ({ id: ++built }) });
   const before = makeGw({ requireSession: false });          // no file on disk yet
@@ -57,7 +58,7 @@ test('an absent session file stamps without throwing, and appearing later invali
 });
 
 test('END TO END on the real filesystem: a rewritten session file yields a gateway that sends the NEW cookie', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ojp-gw-live-'));
+  const dir = tempDir('ojp-gw-live-');
   const sessionFile = join(dir, 'session.json');
   writeSession(sessionJson('OLD-COOKIE'), { sessionFile });
 

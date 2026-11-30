@@ -154,16 +154,17 @@ export function readCookies({ dbPath = DEVTOOLS_COOKIES, domain = 'onlinejobs.ph
     let lastErr = null;
     for (const pw of candidates) {
       const key = deriveKey(pw);
-      const out = {}; let bad = 0; let unsupported = 0;
+      const out = {}; let bad = 0; let unsupported = 0; let firstUnsupported = null;
       for (const r of rows) {
         try {
           const v = decryptValue(key, r.encrypted_value, r.host_key);
           if (!/^[\x20-\x7e]*$/.test(v)) { bad++; continue; }
           out[r.name] = { value: v, host: r.host_key, expiresAt: chromeTimeToIso(r.expires_utc) };
-        } catch (e) { bad++; lastErr = e; if (e instanceof UnsupportedCookieVersion) unsupported++; }
+        } catch (e) { bad++; lastErr = e; if (e instanceof UnsupportedCookieVersion) { unsupported++; firstUnsupported ??= e; } }
       }
-      // No password opens a format we do not know, so skip the Keychain prompt and say so plainly.
-      if (unsupported === rows.length) throw lastErr;
+      // No password opens a format we do not know. One such row is enough: the jar would be
+      // incomplete, so skip the Keychain prompt and let connect.mjs ask a headless Chrome.
+      if (unsupported > 0) throw firstUnsupported;
       if (rows.length && bad === 0) return { cookies: out, keySource: pw === MOCK_KEYCHAIN_PASSWORD ? 'mock-keychain' : 'password', rows: rows.length };
     }
     if (!passwords) {

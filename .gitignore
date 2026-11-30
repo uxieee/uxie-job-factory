@@ -12,4 +12,3 @@ docs/.STATUS.md.tmp
 docs/.tests.*.lock
 docs/.watchdog-pinged
 tests/identifiers.txt
-.impeccable/

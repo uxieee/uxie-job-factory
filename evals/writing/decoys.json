@@ -1,0 +1,149 @@
+{
+ "H01": [
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME. GoHighLevel savvy here, and Zapier too. So yeah, I'm the one you're looking for."
+  },
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME if you want a RELIABLE EXPERT who can do the work you listed. Let's talk. *wink*"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hello, I hope you are well. I am writing to apply for your GoHighLevel role."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Dear Hiring Manager, I have experience with GoHighLevel and I am very interested."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hi, thanks for posting. I understand your needs and can deliver quality work."
+  }
+ ],
+ "H02": [
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME. Automation savvy here. I can help with any workflow you have. Let's talk."
+  },
+  {
+   "kind": "old_formula",
+   "text": "Let me help you with your workflows and make your business fly. Read my profile. *wink*"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hello, I am a detail-oriented specialist with a proven track record in automation."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Dear Sir or Madam, I would love the opportunity to support your dental group."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hi there, I have read your post carefully and believe I am a strong fit."
+  }
+ ],
+ "H03": [
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME if you want a CRM PRO for your clinic. Let's chat."
+  },
+  {
+   "kind": "old_formula",
+   "text": "Hey, I could be your clinic systems ninja. Let's chat."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hello, I am passionate about helping clinics improve their patient journey."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Dear Hiring Manager, please consider my application for this CRM position."
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hi, I offer tailored CRM solutions to meet your business goals."
+  }
+ ],
+ "H04": [
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME. Gorgias savvy here, Shopify as well. So yeah, I'm the one you're looking for.",
+   "subject": "Application for your open position"
+  },
+  {
+   "kind": "old_formula",
+   "text": "Hey, I could be your inbox superhero. Let's chat.",
+   "subject": "HIRE ME for your support team"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Dear Hiring Manager, I am applying for the Customer Support VA position.",
+   "subject": "Experienced VA ready to start"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hello, I am hardworking, organized and a fast learner with great communication.",
+   "subject": "Your new support hero is here"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Good day! I am very interested in your job post and would love to join your team.",
+   "subject": "Interested applicant for your job post"
+  }
+ ],
+ "H05": [
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME if you want GREAT SUPPORT with someone who cares. Let's talk.",
+   "subject": "Application for your open position"
+  },
+  {
+   "kind": "old_formula",
+   "text": "Let me help you delight your customers and grow your empire. *wink*",
+   "subject": "HIRE ME for your support team"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Good day, I am writing to express my interest in your email support role.",
+   "subject": "Experienced VA ready to start"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hello, I have years of experience in customer service and I am committed to excellence.",
+   "subject": "Your new support hero is here"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hi, I am a dedicated VA who always goes the extra mile for clients.",
+   "subject": "Interested applicant for your job post"
+  }
+ ],
+ "H06": [
+  {
+   "kind": "old_formula",
+   "text": "HIRE ME. Customer service savvy here. Let's talk.",
+   "subject": "Application for your open position"
+  },
+  {
+   "kind": "old_formula",
+   "text": "Hey, I could be your five-star reply machine. Let's chat.",
+   "subject": "HIRE ME for your support team"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Dear Team, I am excited to apply for the Support Specialist role at your company.",
+   "subject": "Experienced VA ready to start"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hello, I pride myself on empathy, patience and strong written English.",
+   "subject": "Your new support hero is here"
+  },
+  {
+   "kind": "polite_cv",
+   "text": "Hi there, I believe my background makes me an ideal candidate for this job.",
+   "subject": "Interested applicant for your job post"
+  }
+ ]
+}

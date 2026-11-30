@@ -363,6 +363,7 @@ def state(conn: sqlite3.Connection, today: date) -> dict:
             {"contract_id": c["contract_id"], "earned": c.get("earned_" + basis)}
             for c in snapshot.unlinked_contracts(snap)] if snap else [],
         "insights": _insights(rows, today),
+        "styles": funnel.style_stats(conn),
     }
 
 
@@ -482,7 +483,7 @@ _SETTING_CHECKS = {
     "rate": lambda v: v is None or _number_over_zero(v),
     "rate_ladder": lambda v: isinstance(v, list) and len(v) <= 20 and all(map(_number_over_zero, v)),
     "hours_per_week": lambda v: v is None or (_number_over_zero(v) and v <= 168),
-    "connects_budget_week": lambda v: type(v) is int and 0 <= v <= 100000,
+    "connects_budget_week": lambda v: v is None or (type(v) is int and 0 <= v <= 100000),  # None: no cap
     "ap_policy": lambda v: type(v) is int and 1 <= v <= _AP_MAX,
     "search_terms": lambda v: isinstance(v, list) and len(v) <= 100
     and all(isinstance(x, str) and x.strip() and len(x) <= 100 for x in v),

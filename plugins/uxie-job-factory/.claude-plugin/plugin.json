@@ -1,6 +1,6 @@
 {
   "name": "uxie-job-factory",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Find Upwork and OnlineJobs.ph jobs, judge them, draft short proposals, and send only on your yes, with a local command center that tracks your income goal.",
   "author": { "name": "Xander Roque", "url": "https://github.com/uxieee" }
 }

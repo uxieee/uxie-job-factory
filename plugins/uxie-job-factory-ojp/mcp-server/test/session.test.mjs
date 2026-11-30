@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readSession, writeSession, sessionStatus, SessionError, cookieHeader } from '../core/session.mjs';
+import { tempDir } from './tmp.mjs';
 
-const tmp = () => join(mkdtempSync(join(tmpdir(), 'ojp-')), 'session.json');
+const tmp = () => join(tempDir('ojp-'), 'session.json');
 
 test('missing file → SESSION_MISSING with a remediation naming ojp-connect', () => {
   const f = tmp();

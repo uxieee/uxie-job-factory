@@ -249,6 +249,10 @@ body{zoom:var(--z)}
 .cbox summary{cursor:pointer;color:var(--bank);font-weight:700;width:max-content}
 .cbox details table{margin-top:8px;min-width:0;table-layout:auto;font-size:12.5px}
 .cbox details td,.cbox details th{height:auto;padding:4px 10px 4px 0;position:static;background:none;border-bottom:1px solid var(--rule-soft)}
+#styles{margin-top:16px}
+#styles table{width:100%;min-width:0;margin-top:4px;font-size:13.5px}
+#styles th,#styles td{height:auto;padding:7px 10px 7px 0;position:static;background:none;text-align:left;border-bottom:1px solid var(--rule-soft)}
+#styles td{font-weight:600}
 .key{display:flex;gap:16px;font-size:12.5px;color:var(--soft);margin-bottom:6px}
 .key span{display:inline-flex;align-items:center;gap:6px}
 .key i{width:10px;height:10px;border-radius:3px;display:inline-block}
@@ -375,6 +379,7 @@ input[type=checkbox]{accent-color:var(--bank);width:15px;height:15px}
       <section class="cbox"><div class="chead"><h2 id="h-speed">Reply rate by how fast you applied</h2><span id="e-speed"></span></div><p class="take" id="t-speed" tabindex="0"></p><svg id="c-speed" height="220" role="img" aria-label="Reply rate by minutes after the job was posted"></svg><details><summary>Show the numbers</summary><table id="n-speed"></table></details></section>
       <section class="cbox"><div class="chead"><h2 id="h-site">Upwork and OnlineJobs</h2><span id="e-site"></span></div><p class="take" id="t-site" tabindex="0"></p><svg id="c-site" height="196" role="img" aria-label="Rates compared between Upwork and OnlineJobs"></svg><details><summary>Show the numbers</summary><table id="n-site"></table></details></section>
     </div>
+    <div class="grid2" id="styles"></div>
    </div>
 
    <div class="view" id="v-settings" hidden>
@@ -391,8 +396,8 @@ input[type=checkbox]{accent-color:var(--bank);width:15px;height:15px}
         <div class="field"><label for="s-hours">Hours you can work a week</label><input id="s-hours" type="number" min="1"></div>
         <div class="field"><label for="s-phase">First 4.5+ review (date)<small>Leave empty if no client has rated you 4.5 or higher yet</small></label><input id="s-phase" type="date"></div>
       </div>
-      <div class="box"><h2>Budgets</h2><p>The plugin warns you before you go over.</p>
-        <div class="field"><label for="s-connects">Connects per week</label><input id="s-connects" type="number" min="0"></div>
+      <div class="box"><h2>Budgets</h2><p>Set a Connects budget and the plugin warns you before you go over. Leave it empty for no cap.</p>
+        <div class="field"><label for="s-connects">Connects per week<small>empty = no cap</small></label><input id="s-connects" type="number" min="0"></div>
         <div class="field"><label for="s-ap">Apply Points per application<small>OnlineJobs shows employers this number</small></label><input id="s-ap" type="number" min="1"></div>
       </div>
       <div class="box"><h2>Search words</h2><p>A rotating handful is used on each <code class="mono">/check-jobs</code>.</p>
@@ -536,10 +541,13 @@ function meter(id,value,of,segments,on,small,tip,hot){const m=$(id);
   m.querySelector('.seg').innerHTML=Array.from({length:segments},(_,i)=>`<i class="${i<on?(hot?'hot':'on'):''}"></i>`).join('');
   m.querySelector('small').textContent=small;tip1(m,tip)}
 function phase(){
-  const m=S.meters,used=m.connects_used,budget=m.connects_budget,left=used===null?null:budget-used;
-  meter('#m-conn',used===null?'n/a':used,'of '+budget,15,used===null?0:Math.min(15,Math.round(used/(budget||1)*15)),
-    used===null?'Run /scoreboard':left>=0?left+' left':-left+' over budget',
-    used===null?'No snapshot yet. Run /scoreboard.':`<b>${left>=0?left+' Connects left':-left+' Connects over'}</b> this week.<br>The plugin warns you before you go over.`,left!==null&&left<0);
+  const m=S.meters,used=m.connects_used,budget=m.connects_budget;
+  if(budget===null)meter('#m-conn',used===null?'n/a':used,'spent this week, no cap',0,0,used===null?'Run /scoreboard':'',
+    used===null?'No snapshot yet. Run /scoreboard.':`<b>${used} Connects</b> spent this week.<br>No weekly cap is set.`,false);
+  else{const left=used===null?null:budget-used;
+    meter('#m-conn',used===null?'n/a':used,'of '+budget,15,used===null?0:Math.min(15,Math.round(used/(budget||1)*15)),
+      used===null?'Run /scoreboard':left>=0?left+' left':-left+' over budget',
+      used===null?'No snapshot yet. Run /scoreboard.':`<b>${left>=0?left+' Connects left':-left+' Connects over'}</b> this week.<br>The plugin warns you before you go over.`,left!==null&&left<0)}
   const ap=m.ap_balance;
   meter('#m-ap',ap===null?'n/a':ap,'of '+m.ap_max,6,ap===null?0:Math.min(6,Math.round(ap/m.ap_max*6)),ap===null?'No balance yet':'+10 per daily login',
     ap===null?'No Apply Points balance yet.':`<b>${ap} of ${m.ap_max} Apply Points.</b> OnlineJobs adds 10 each day you log in.`);
@@ -795,6 +803,7 @@ function insights(){
     [f.earned_per_connect===null?'n/a':'$'+f.earned_per_connect.toFixed(2),'Earned back per Connect',`${money(f.earned)} earned from ${f.connects_spent} Connects. Each one costs $0.15.`,'Each Connect costs $0.15']];
   $('#figs').innerHTML=F.map(x=>`<div class="fig" tabindex="0"><div class="l">${x[1]}</div><div class="v">${x[0]}</div><div class="s">${x[3]}</div></div>`).join('');
   $('#figs').querySelectorAll('.fig').forEach((el,i)=>tipOn(el,F[i][2]));
+  styleCards();
   if(!f.sent){Object.keys(CARD).forEach(k=>{$('#h-'+k).textContent=CARD[k];$('#e-'+k).innerHTML='';$('#t-'+k).innerHTML='<span class="cs">No applications sent yet.</span>';$('#c-'+k).innerHTML='';$('#n-'+k).innerHTML=''});return}
   weekBars();
   const sd=I.score_bands.rows.map(b=>({label:b.label,word:b.word,n:b.sent,r:b.replied,v:b.rate}));
@@ -810,12 +819,19 @@ function insights(){
   siteBars();
   document.querySelectorAll('.early').forEach(el=>tipOn(el,'Fewer than 20 applications in some groups, so this can still change.'))}
 
+/* writing styles: A and B side by side for each site. A null count means the site never reports it. */
+function styleCards(){
+  $('#styles').innerHTML=[['upwork','Upwork'],['ojp','OnlineJobs']].map(([site,name])=>{
+    const [a,b]=['A','B'].map(k=>S.styles.find(x=>x.site===site&&x.style===k));
+    const row=(label,key)=>`<tr><th>${label}</th>${[a,b].map(x=>`<td>${x[key]===null?'not reported':Number(x[key])}</td>`).join('')}</tr>`;
+    return `<section class="cbox"><h2>Writing styles on ${name}</h2><table><tr><th>All time</th><th>A "attitude"</th><th>B "answer-first"</th></tr>${row('Sent','sent')}${row('Opened','opened')}${row('Replied','replied')}</table></section>`}).join('')}
+
 /* ---------- settings ---------- */
 let TERMS=[];
 const nextStep=s=>s.rate_ladder.filter(x=>s.rate===null||x>s.rate).sort((a,b)=>a-b)[0];
 function fillSettings(){const s=S.settings;
   $('#s-goal').value=s.goal_amount;$('#s-date').value=s.goal_target_date||'';$('#s-rate').value=s.rate??'';$('#s-next').value=nextStep(s)??'';
-  $('#s-hours').value=s.hours_per_week??'';$('#s-phase').value=s.phase_two_since||'';$('#s-connects').value=s.connects_budget_week;$('#s-ap').value=s.ap_policy;
+  $('#s-hours').value=s.hours_per_week??'';$('#s-phase').value=s.phase_two_since||'';$('#s-connects').value=s.connects_budget_week??'';$('#s-ap').value=s.ap_policy;
   document.querySelectorAll('input[name=counted]').forEach(el=>el.checked=s.sites_counted.includes(el.value));
   TERMS=s.search_terms.slice();terms()}
 function terms(){$('#terms').innerHTML=TERMS.map((t,i)=>`<span class="term">${esc(t)}<button type="button" data-term="${i}" aria-label="Remove ${esc(t)}"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`).join('')}

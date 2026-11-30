@@ -1,22 +1,17 @@
 {
   "name": "uxieee-jobs",
   "description": "Xander Roque's job-finding plugins for Claude Code.",
-  "owner": {
-    "name": "Xander Roque",
-    "url": "https://github.com/uxieee"
-  },
+  "owner": { "name": "Xander Roque", "url": "https://github.com/uxieee" },
   "plugins": [
     {
       "name": "uxie-job-factory",
       "source": "./plugins/uxie-job-factory",
-      "description": "Find Upwork and OnlineJobs.ph jobs, judge them, draft short proposals, and send only on your yes, with a local command center that tracks your income goal.",
-      "version": "0.1.1"
+      "description": "Find Upwork and OnlineJobs.ph jobs, judge them, draft short proposals, and send only on your yes, with a local command center that tracks your income goal."
     },
     {
       "name": "uxie-job-factory-ojp",
       "source": "./plugins/uxie-job-factory-ojp",
-      "description": "Optional OnlineJobs.ph companion server for uxie-job-factory.",
-      "version": "0.2.0"
+      "description": "Optional OnlineJobs.ph companion server for uxie-job-factory."
     }
   ]
 }

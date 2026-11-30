@@ -17,14 +17,25 @@ from unittest import mock
 PKG = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PKG))
 
-from ujf import actions, cli, db, gate, paths, settings  # noqa: E402
+from ujf import actions, cli, db, facts, funnel, gate, ledger, paths, settings  # noqa: E402
 
-COMMANDS = {"init", "settings", "prune", "stuck", "judge", "draft", "await", "readback", "event",
+COMMANDS = {"init", "settings", "prune", "stuck", "judge", "draft", "measure", "await", "readback",
+            "event",
             "snapshot", "summary", "export", "migrate", "profile-change", "scoreboard",
-            "paste-sent", "worksheet", "proof", "keywords", "qbank"}
+            "paste-sent", "worksheet", "proof", "keywords", "qbank", "hooks", "style", "sent"}
 UP = "mcp__upwork__upwork__"
 OJP = "mcp__plugin_uxie-job-factory-ojp_ojp__"
 FIXTURES = PKG / "tests" / "fixtures"
+
+
+READING = {"client": "direct owner", "sees_first": "cover letter", "entry": "the queue never ends",
+           "crowd": "years of experience", "fact": "none", "register": "blunt"}
+
+
+def letter(job_pk, text, **more):
+    """A draft file with everything the draft command asks for."""
+    return dict({"job_pk": job_pk, "subject": None, "text": text, "style": "A",
+                 "grabber": "their own word in capitals, because they said it twice"}, **more)
 
 
 def snapshot_data(**more):
@@ -66,14 +77,21 @@ class Base(unittest.TestCase):
         self.addCleanup(conn.close)
         return conn
 
-    def job(self, job_id="~demo1", site="upwork", **more):
-        record = dict({"site": site, "job_id": job_id, "label": "Demo job", "call": "submit_now"},
-                      **more)
-        return self.run_cli("judge", "record", "--json-file", self.file(record))["job_pk"]
+    def job(self, job_id="~demo1", site="upwork", style="A", **more):
+        record = dict({"site": site, "job_id": job_id, "label": "Demo job", "call": "submit_now",
+                       "reading": READING}, **more)
+        job_pk = self.run_cli("judge", "record", "--json-file", self.file(record))["job_pk"]
+        if style is not None:
+            self.assign(job_pk, style)
+        return job_pk
+
+    def assign(self, job_pk, style):
+        with self.db() as conn:
+            conn.execute("UPDATE jobs SET style = ? WHERE id = ?", (style, job_pk))
 
     def draft(self, job_pk):
         return self.run_cli("draft", "--json-file", self.file(
-            {"job_pk": job_pk, "subject": "S", "text": "Hello"}))["application_id"]
+            letter(job_pk, "Opening for job %d" % job_pk, subject="S")))["application_id"]
 
 
 class SetupTest(Base):
@@ -147,7 +165,6 @@ class LedgerCommandsTest(Base):
         text = "\n".join(out["lines"])
         self.assertIn("Your floor: $18. Your rate: $22.", text)
         self.assertNotIn("Phase", text)  # unknown without a snapshot
-        from ujf import facts
         want = facts.sheet(job, {"rate": 22, "rate_floor": 18, "connects_budget_week": 150,
                                  "phase": None, "weights": self.run_cli(
                                      "settings", "get", "weights")["value"]})
@@ -156,6 +173,94 @@ class LedgerCommandsTest(Base):
         self.run_cli("snapshot", "--json-file", self.file(snapshot_data(review_ratings=[5])))
         out = self.run_cli("judge", "sheet", "--json-file", self.file({"job": job}))
         self.assertIn("Phase 2.", "\n".join(out["lines"]))
+
+    def test_draft_reports_length_and_the_client_preview(self):
+        # The client sees only the first lines in the proposal list, so every draft is measured.
+        pk = self.job(bid=20, cost=12, cost_unit="connects", sheet={"score": 70, "known": 5})
+        short = "Hi Dana,\n\nYour returns queue sounds fixable.\n\nSam"
+        out = self.run_cli("draft", "--json-file", self.file(letter(pk, short)))
+        self.assertEqual(out["chars"], len(short))
+        self.assertEqual(out["preview"], "Hi Dana, Your returns queue sounds fixable. Sam")
+        self.assertFalse(out["preview_cut"])
+        self.assertFalse(out["long"])
+        long_text = "Hi Dana,\n\n" + "word " * 80
+        out = self.run_cli("draft", "--json-file", self.file(
+            letter(pk, long_text, over_reason="they asked for a long one")))
+        self.assertEqual(len(out["preview"]), 180)
+        self.assertTrue(out["preview_cut"])
+        self.assertTrue(out["long"])
+
+    def measure(self, value, code=0):
+        return self.run_cli("measure", "--json-file", self.file(value), code=code)
+
+    def test_measure_three_candidates_writes_nothing(self):
+        database = self.home / "ujf.sqlite"
+        before = database.read_bytes()
+        long = "Hi Dana,\n\n" + "tidy " * 60
+        out = self.measure({"site": "upwork", "candidates": ["Short one.", long, "  A\n\nB  "]})
+        self.assertEqual(out["site"], "upwork")
+        self.assertNotIn("subject", out)
+        a, b, c = out["candidates"]
+        self.assertEqual(a, {"chars": 10, "preview": "Short one.", "cut": False})
+        self.assertEqual((b["chars"], len(b["preview"]), b["cut"]), (len(long), 180, True))
+        self.assertTrue(b["preview"].startswith("Hi Dana, tidy tidy"))
+        self.assertEqual(c, {"chars": 8, "preview": "A B", "cut": False})
+        self.assertEqual(database.read_bytes(), before)
+        self.assertFalse((self.home / "ujf.sqlite-wal").exists()
+                         and (self.home / "ujf.sqlite-wal").stat().st_size)
+
+    def test_measure_ojp_subject(self):
+        subject = "Your Shopify returns, sorted in a week " + "x" * 40
+        out = self.measure({"site": "ojp", "candidates": ["Body"], "subject": subject})
+        self.assertEqual(out["subject"], {"chars": len(subject), "preview": subject[:60],
+                                          "cut": True})
+        self.assertEqual(self.measure({"site": "ojp", "candidates": ["B"], "subject": "Hi"})[
+            "subject"], {"chars": 2, "preview": "Hi", "cut": False})
+
+    def test_measure_cut_starts_one_past_the_limit(self):
+        out = self.measure({"site": "upwork", "candidates": ["a" * 180, "a" * 181]})
+        self.assertEqual([(len(c["preview"]), c["cut"]) for c in out["candidates"]],
+                         [(180, False), (180, True)])
+        for length, cut in ((60, False), (61, True)):
+            got = self.measure({"site": "ojp", "candidates": ["b"], "subject": "s" * length})
+            self.assertEqual((len(got["subject"]["preview"]), got["subject"]["cut"]), (60, cut))
+
+    def test_draft_preview_cut_and_long_start_one_past_the_limit(self):
+        pk = self.job()
+        for length, cut, long in ((180, False, False), (181, True, False),
+                                  (260, True, False), (261, True, True)):
+            out = self.run_cli("draft", "--json-file", self.file(
+                letter(pk, "a" * length, over_reason="boundary test")))
+            self.assertEqual((out["preview_cut"], out["long"]), (cut, long), length)
+
+    def test_measure_needs_no_database_and_rejects_bad_input(self):
+        os.environ["UJF_HOME"] = str(Path(self.tmp) / "empty")
+        self.assertEqual(len(self.measure({"site": "upwork", "candidates": ["a"]})["candidates"]), 1)
+        for bad in ({}, {"site": "upwork"}, {"site": "linkedin", "candidates": ["a"]},
+                    {"site": "upwork", "candidates": []}, {"site": "upwork", "candidates": "a"},
+                    {"site": "upwork", "candidates": ["a", 5]},
+                    {"site": "upwork", "candidates": ["a"], "subject": "s"},
+                    {"site": "ojp", "candidates": ["a"], "subject": 5},
+                    {"site": "upwork", "candidates": ["a"], "extra": 1}):
+            self.assertIn("error", self.measure(bad, code=1), bad)
+        self.assertFalse((Path(self.tmp) / "empty").exists())
+
+    def test_judge_record_takes_a_reading(self):
+        reading = {"client": "agency", "sees_first": "after the code word",
+                   "entry": "please just reply fast", "why": "they were left waiting",
+                   "crowd": "a list of tools", "fact": "none", "register": "warm"}
+        pk = self.job(reading=reading)
+        self.assertEqual(facts.reading(self.db(), pk), reading)
+        self.job(job_id="~skipped", call="skip")
+        out = self.run_cli("judge", "record", "--json-file", self.file(
+            {"site": "upwork", "job_id": "~bad", "label": "L", "call": "park",
+             "reading": {"client": "agency"}}), code=1)
+        self.assertIn("reading", out["error"])
+        # The quote is post text: the export must not carry it.
+        target = Path(self.tmp) / "out.csv"
+        self.run_cli("export", "--out", target)
+        self.assertIn("Demo job", target.read_text(encoding="utf-8"))
+        self.assertNotIn("reply fast", target.read_text(encoding="utf-8"))
 
     def test_judge_record_draft_stuck_readback_event(self):
         pk = self.job(bid=20, cost=12, cost_unit="connects", sheet={"score": 70, "known": 5})
@@ -232,6 +337,640 @@ class PhaseSettingTest(Base):
         self.assertEqual(sheet(), (.75, True, True))
         self.run_cli("settings", "set", "phase_two_since", "--json-file", self.file("soon"),
                      code=1)
+
+
+class DraftChecksTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+        self.n = 0
+
+    def new_job(self, **more):
+        self.n += 1
+        return self.job("~d%d" % self.n, **more)
+
+    def send(self, pk, text, code=0, **more):
+        return self.run_cli("draft", "--json-file", self.file(letter(pk, text, **more)), code=code)
+
+    def refused(self, value):
+        before = self.rows()
+        out = self.run_cli("draft", "--json-file", self.file(value), code=1)
+        self.assertEqual((list(out), self.rows()), (["error"], before), value)
+        return out["error"]
+
+    def rows(self):
+        return [tuple(r) for r in self.db().execute("SELECT * FROM applications ORDER BY id")]
+
+    def test_a_job_with_no_reading_is_refused(self):
+        pk = self.new_job(reading=None)
+        self.assertIn("reading", self.refused(letter(pk, "A fine opening line here")))
+        self.assertIn("no job", self.refused(letter(999, "A fine opening line here")))
+        # A reading whose quote has aged out still counts.
+        pk = self.new_job()
+        with self.db() as conn:
+            conn.execute("UPDATE jobs SET reading_saved_at = '2000-01-01T00:00:00Z'")
+        self.run_cli("prune")
+        self.send(pk, "A fine opening line here")
+
+    def test_a_grabber_must_be_named_but_its_words_are_not_judged(self):
+        pk = self.new_job()
+        for bad in (None, "", "   ", 5, ["wink"]):
+            self.assertIn("grabber", self.refused(letter(pk, "Some opening", grabber=bad)), bad)
+        value = letter(pk, "Some opening")
+        del value["grabber"]
+        self.assertIn("grabber", self.refused(value))
+        self.send(pk, "Some opening", grabber="x")
+
+    def test_style_must_be_a_or_b(self):
+        pk = self.new_job()
+        for bad in (None, "", "a", "C", "AB", 1):
+            self.assertIn("style", self.refused(letter(pk, "Some opening", style=bad)), bad)
+        value = letter(pk, "Some opening")
+        del value["style"]
+        self.assertIn("style", self.refused(value))
+        for good in ("A", "B"):
+            self.assign(pk, good)
+            self.assertEqual(self.send(pk, "Some opening", style=good)["style"], good)
+
+    def test_a_style_out_of_turn_needs_a_reason(self):
+        pk = self.new_job()
+        with mock.patch.object(ledger, "expected_style", return_value="B") as expected:
+            self.assertIn("style_reason", self.refused(letter(pk, "Some opening", style="A")))
+            self.assertEqual(expected.call_args[0][1], pk)
+            for blank in ("", "  ", 5):
+                self.refused(letter(pk, "Some opening", style="A", style_reason=blank))
+            self.assertNotIn("style_reason", self.send(pk, "Some opening", style="B"))
+            out = self.send(pk, "Some opening", style="A", style_reason="the user asked for it")
+            self.assertEqual(out["style_reason"], "the user asked for it")
+
+    def test_a_hook_block_over_240_needs_a_reason(self):
+        pk = self.new_job()
+        out = self.send(pk, "a" * 240)
+        self.assertNotIn("over_reason", out)
+        self.assertEqual(self.send(pk, "  " + "a" * 240 + "\n")["chars"], 243)
+        self.assertIn("over_reason", self.refused(letter(pk, "a" * 241)))
+        for blank in ("", " ", 3, None):
+            self.refused(letter(pk, "a" * 241, over_reason=blank))
+        out = self.send(pk, "a" * 241, over_reason="three things were asked for")
+        self.assertEqual(out["over_reason"], "three things were asked for")
+
+    def test_answers_are_measured_apart_from_the_hook_block(self):
+        pk = self.new_job()
+        out = self.send(pk, "a" * 240, answers=["Yes, I have.", "b" * 400])
+        self.assertEqual(out["chars"], 240)
+        self.assertEqual([(a["chars"], a["cut"], len(a["preview"])) for a in out["answers"]],
+                         [(12, False, 12), (400, True, 180)])
+        self.assertNotIn("answers", self.send(pk, "Another opening"))
+        for bad in ("text", [5], [""], [None], {}):
+            self.refused(letter(pk, "Some opening", answers=bad))
+
+    def test_the_same_first_six_words_are_refused(self):
+        first = "Your returns queue is eating your mornings, and I know that smell."
+        self.send(self.new_job(), "Hi Dana,\n\n" + first)
+        pk = self.new_job()
+        for text in (first, "your RETURNS queue is eating your evenings too",
+                     "Hello Sam!\n\nYour returns queue is eating your lunch",
+                     "Good morning Dr. Lee, your returns queue is eating your day",
+                     "Hey, your returns... queue is eating your week",
+                     "Hi there. Your returns queue is eating your week"):
+            self.assertIn("first six words", self.refused(letter(pk, text)), text)
+        # Five matching words are not six.
+        self.send(pk, "Your returns queue is eating my patience")
+
+    def test_the_code_word_is_skipped_on_both_sides(self):
+        self.send(self.new_job(), "PINEAPPLE.\n\nOne broken zap cost you a whole weekend",
+                  code_word="pineapple")
+        pk = self.new_job()
+        for text, more in (("One broken zap cost you a Friday", {}),
+                           ("Blue Whale! Hi Dana, one broken zap cost you a Friday",
+                            {"code_word": "blue whale"}),
+                           ("Hi Dana, KIWI one broken zap cost you a Friday",
+                            {"code_word": "kiwi"})):
+            # The stored letter still opens with its own code word.
+            self.assertIn("first six words", self.refused(letter(pk, text, **more)), text)
+        self.refused(letter(pk, "Fresh words here", code_word=5))
+
+    def test_a_job_can_be_redrafted_and_short_openings_count(self):
+        pk = self.new_job()
+        for _ in range(3):
+            self.send(pk, "The same opening for the same job, twice over")
+        self.send(self.new_job(), "Short and sweet.")
+        self.refused(letter(self.new_job(), "Short and sweet!"))
+        self.send(self.new_job(), "Short and sweet and different")
+        # A letter that is only a greeting has no opening words to compare.
+        self.send(self.new_job(), "Hi Dana,")
+        self.send(self.new_job(), "Hi Dana,")
+
+    def test_the_code_word_is_saved_even_on_a_reused_failed_draft(self):
+        pk = self.new_job()
+        first = self.send(pk, "Mango. First try at this", code_word="mango")["application_id"]
+        saved = lambda: self.db().execute(
+            "SELECT code_word FROM applications WHERE id = ?", (first,)).fetchone()[0]
+        self.assertEqual(saved(), "mango")
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = 'failed' WHERE id = ?", (first,))
+        again = self.send(pk, "Papaya. Second try at this", code_word="papaya")
+        self.assertEqual((again["application_id"], saved()), (first, "papaya"))
+
+    def test_a_redrafted_job_is_compared_by_its_latest_letter(self):
+        busy = self.new_job()
+        self.send(busy, "The earlier wording that got thrown away entirely")
+        self.send(busy, "The later wording that is really on file")
+        self.refused(letter(self.new_job(), "The later wording that is really on file"))
+        self.send(self.new_job(), "The earlier wording that got thrown away entirely")
+
+    def test_curly_and_straight_apostrophes_are_the_same_word(self):
+        self.send(self.new_job(), "Don\u2019t let one stuck zap ruin Friday")
+        self.refused(letter(self.new_job(), "Don't let one stuck zap ruin Monday"))
+
+    def test_only_the_last_twenty_openings_count_and_a_job_counts_once(self):
+        old = "The very first opening that was ever written"
+        self.send(self.new_job(), old)
+        busy = self.new_job()
+        for i in range(25):
+            self.send(busy, "Redraft number %d of one single job" % i)
+        for i in range(18):
+            self.send(self.new_job(), "Filler %d takes one place in line" % i)
+        self.refused(letter(self.new_job(), old))  # 20th newest job
+        self.send(self.new_job(), "Filler last takes one place in line")
+        self.send(self.new_job(), old)
+
+    def test_a_partly_shared_opening_is_echoed_not_refused(self):
+        a = self.send(self.new_job(),
+                      "Hi Dana, nobody warns you that refunds pile up while you sleep.")
+        self.assertEqual(a["echoes"], [])
+        out = self.send(self.new_job(), "Bold claim: refunds pile up while you are at lunch.")
+        self.assertEqual(out["echoes"], [{"application_id": a["application_id"],
+                                          "shared": "refunds pile up while you"}])
+        # Four words in a row is where it starts.
+        four = self.send(self.new_job(), "Honestly, nobody warns you that nothing")
+        self.assertIn({"application_id": a["application_id"], "shared": "nobody warns you that"},
+                      four["echoes"])
+        # Three shared words are ordinary English.
+        self.assertEqual(self.send(self.new_job(), "My refunds pile up. Fix?")["echoes"], [])
+        # One word changed within the first six.
+        out = self.send(self.new_job(), "Nobody warns you about refunds pile")
+        self.assertEqual([e["application_id"] for e in out["echoes"]], [a["application_id"]])
+        # A run far past the preview is not an opening.
+        far = "Zebra " * 40 + "refunds pile up while you sleep"
+        self.assertEqual(self.send(self.new_job(), far, over_reason="r")["echoes"], [])
+
+
+def hook(job_pk, **more):
+    value = {"job_pk": job_pk, "gist": "the pain is the unread queue",
+             "preview": "Your queue is not going to read itself, and you know it",
+             "stands_on": "one made-up fact", "verdict": "picked", "reason": "", "style": "A"}
+    value.update(more)
+    return {k: v for k, v in value.items() if v is not DROP}
+
+
+DROP = object()
+
+
+class HooksTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+
+    def add(self, value, code=0):
+        return self.run_cli("hooks", "add", "--json-file", self.file(value), code=code)
+
+    def listed(self):
+        return self.run_cli("hooks", "list")["hooks"]
+
+    def stored(self):
+        return self.db().execute("SELECT COUNT(*) FROM hooks").fetchone()[0]
+
+    def test_each_verdict_is_stored_with_the_reason_word_for_word(self):
+        pk = self.job("~h1", site="ojp")
+        words = '  idk if that "reads" as real\u2019s voice \n\n really  '
+        first = self.add(hook(pk, verdict="rejected", reason=words, style="B"))["hook_id"]
+        self.add(hook(pk, reason=""))
+        self.add(hook(pk, verdict="edited", reason="shorter",
+                      final_preview="Your queue will not read itself"))
+        rows = self.listed()
+        self.assertEqual([r["verdict"] for r in rows], ["edited", "picked", "rejected"])
+        oldest = rows[-1]
+        self.assertTrue(oldest.pop("at").endswith("Z"))
+        self.assertEqual(oldest, {
+            "id": first, "job_pk": pk, "site": "ojp", "gist": "the pain is the unread queue",
+            "preview": "Your queue is not going to read itself, and you know it",
+            "stands_on": "one made-up fact", "verdict": "rejected", "reason": words,
+            "final_preview": None, "application_id": None, "style": "B", "events": []})
+        self.assertEqual(rows[1]["reason"], "")
+        self.assertEqual(rows[0]["final_preview"], "Your queue will not read itself")
+
+    def test_bad_hooks_are_refused_and_nothing_is_saved(self):
+        pk, other = self.job("~h1"), self.job("~h2")
+        foreign = self.draft(other)
+        bad = [hook(999), hook(pk, verdict="liked"), hook(pk, verdict=DROP),
+               hook(pk, style="C"), hook(pk, style=DROP), hook(pk, reason=DROP),
+               hook(pk, reason=None), hook(pk, reason=4), hook(pk, verdict="edited"),
+               hook(pk, verdict="edited", final_preview=" "), hook(pk, final_preview=5),
+               hook(pk, application_id=999), hook(pk, application_id=foreign),
+               hook(pk, site="upwork"), hook(pk, at="2000-01-01T00:00:00Z")]
+        for key in ("gist", "preview", "stands_on"):
+            bad += [hook(pk, **{key: v}) for v in (DROP, "", "  ", 7)]
+        for value in bad:
+            self.assertIn("error", self.add(value, code=1), value)
+        self.assertEqual(self.stored(), 0)
+        # The refusal says what is wrong, in words rather than a database or Python error.
+        for value, says in ((hook(999), "no job 999"),
+                            (hook(pk, verdict="liked"), "verdict must be one of"),
+                            (hook(pk, style="C"), 'style must be "A" or "B"'),
+                            (hook(pk, site="upwork"), "unknown keys: site"),
+                            (hook(pk, at="2000-01-01T00:00:00Z"), "unknown keys: at")):
+            self.assertIn(says, self.add(value, code=1)["error"], value)
+
+    def test_list_returns_the_latest_12_of_every_verdict(self):
+        pk = self.job("~h1")
+        ids = [self.add(hook(pk, verdict="rejected" if i % 2 else "picked"))["hook_id"]
+               for i in range(14)]
+        rows = self.listed()
+        self.assertEqual([r["id"] for r in rows], ids[:1:-1])
+        self.assertEqual({r["verdict"] for r in rows}, {"picked", "rejected"})
+
+    def test_what_happened_to_the_application_sits_beside_the_pick_only(self):
+        pk = self.job("~h1")
+        picked = self.add(hook(pk))["hook_id"]
+        rejected = self.add(hook(pk, verdict="rejected"))["hook_id"]
+        events = lambda: {r["id"]: r["events"] for r in self.listed()}
+        self.assertEqual(events(), {picked: [], rejected: []})
+        # Picked before there was a draft: the job's sent application is found by itself.
+        app = self.draft(pk)
+        self.run_cli("event", "--app", str(app), "--stage", "sent", "--source", "upwork")
+        self.run_cli("event", "--app", str(app), "--stage", "viewed", "--source", "upwork")
+        later = self.draft(pk)  # an unsent redraft takes nothing away
+        self.assertNotEqual(app, later)
+        self.assertEqual(events(), {picked: ["sent", "viewed"], rejected: []})
+        # A hook that names its application shows that one's events.
+        named = self.add(hook(pk, verdict="edited", final_preview="x y", application_id=later))
+        self.assertEqual(events()[named["hook_id"]], [])
+        refused = self.add(hook(pk, verdict="rejected", application_id=app))["hook_id"]
+        self.assertEqual(events()[refused], [])
+        # A newer application that was never sent stays out, whatever else it has.
+        self.run_cli("event", "--app", str(later), "--stage", "dead", "--source", "user")
+        self.assertEqual(events()[picked], ["sent", "viewed"])
+
+    def test_a_picked_hook_counts_as_an_opening_for_other_jobs(self):
+        source = self.job("~h1")
+        self.add(hook(source, preview="Hi Dana, a picked hook nobody ever sent anywhere"))
+        self.add(hook(source, verdict="rejected",
+                      preview="This rejected line is free to come back"))
+        self.add(hook(source, verdict="edited", preview="Before the edit this said other things",
+                      final_preview="After the edit it says exactly this instead"))
+        pk = self.job("~h2")
+        check = lambda text, code=0, job=pk: self.run_cli(
+            "draft", "--json-file", self.file(letter(job, text)), code=code)
+        for text in ("A picked hook nobody ever sent anywhere else",
+                     "After the edit it says exactly something new"):
+            self.assertIn("hook", check(text, code=1)["error"], text)
+        check("This rejected line is free to come back")
+        check("Before the edit this said other things", job=self.job("~h3"))
+        # The job the hook was picked for drafts from it.
+        check("A picked hook nobody ever sent anywhere", job=source)
+        out = check("Odd but a picked hook nobody ever opened", job=self.job("~h4"))
+        self.assertEqual([e.get("hook_id") for e in out["echoes"] if "hook_id" in e], [1])
+
+    def test_only_the_last_20_picked_hooks_count_and_code_words_are_skipped(self):
+        first = self.job("~h1")
+        self.run_cli("draft", "--json-file", self.file(
+            letter(first, "Guava. Something else entirely was sent", code_word="guava")))
+        self.add(hook(first, preview="Guava! The oldest picked hook of them all"))
+        pk = self.job("~hx")
+        again = lambda code: self.run_cli("draft", "--json-file", self.file(
+            letter(pk, "The oldest picked hook of them all")), code=code)
+        for i in range(19):
+            self.add(hook(self.job("~n%d" % i), preview="Pick %d is filling up the list" % i))
+        self.add(hook(first, verdict="rejected"))  # rejections take no place in line
+        again(1)
+        self.add(hook(self.job("~last"), preview="One more pick pushes it out now"))
+        again(0)
+
+
+class StyleTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+        self.n = 0
+
+    def new_job(self, site="upwork", call="submit_now"):
+        self.n += 1
+        return self.job("~s%d" % self.n, site=site, call=call, style=None)
+
+    def next(self, pk, site="upwork", code=0):
+        return self.run_cli("style", "next", "--site", site, "--job", str(pk), code=code)
+
+    def styles(self, jobs, site="upwork"):
+        return "".join(self.next(pk, site)["style"] for pk in jobs)
+
+    def write(self, pk, style, code=0, **more):
+        text = "Opening number %d for style work" % pk
+        return self.run_cli("draft", "--json-file", self.file(
+            letter(pk, text, style=style, **more)), code=code)
+
+    def send(self, app, *stages):
+        with self.db() as conn:
+            ledger.mark_approved(conn, app)
+            ledger.on_send_result(conn, app, True)
+        for stage in stages:
+            self.run_cli("event", "--app", str(app), "--stage", stage, "--source", "upwork")
+
+    def rejudge(self, job_number, call):
+        self.run_cli("judge", "record", "--json-file", self.file(
+            {"site": "upwork", "job_id": "~s%d" % job_number, "label": "Demo job",
+             "call": call}))
+
+    def test_a_batch_drafted_before_any_send_alternates(self):
+        jobs = [self.new_job() for _ in range(4)]
+        got = []
+        for pk in jobs:
+            style = self.next(pk)["style"]
+            self.write(pk, style)
+            got.append(style)
+        self.assertEqual(got, list("ABAB"))
+
+    def test_assigned_jobs_count_before_they_are_drafted(self):
+        self.assertEqual(self.styles([self.new_job() for _ in range(5)]), "ABABA")
+
+    def test_the_assignment_sticks(self):
+        first, second = self.new_job(), self.new_job()
+        out = self.next(first)
+        self.assertEqual(out, {"job_pk": first, "site": "upwork", "style": "A"})
+        self.assertEqual(self.styles([second, first, first, second]), "BAAB")
+        self.rejudge(1, "skip")  # even a freed job keeps what it was given
+        self.assertEqual(self.next(first)["style"], "A")
+
+    def test_each_site_alternates_on_its_own(self):
+        up = [self.new_job() for _ in range(3)]
+        ojp = [self.new_job("ojp") for _ in range(2)]
+        self.assertEqual(self.styles(up[:1]), "A")
+        self.assertEqual(self.styles(ojp, "ojp"), "AB")
+        self.assertEqual(self.styles(up[1:]), "BA")
+
+    def test_a_job_not_being_applied_to_frees_its_slot(self):
+        for call in ("skip", "park", "scam", "use_for_wording"):
+            with self.db() as conn:
+                conn.execute("UPDATE jobs SET style = NULL")
+            a, b = self.new_job(), self.new_job()
+            self.assertEqual(self.styles([a, b]), "AB", call)
+            self.rejudge(self.n, call)  # job b
+            self.assertEqual(self.styles([self.new_job()]), "B", call)
+        # "wait" is still a job being worked on.
+        with self.db() as conn:
+            conn.execute("UPDATE jobs SET style = NULL")
+        a = self.new_job()
+        self.next(a)
+        self.rejudge(self.n, "wait")
+        self.assertEqual(self.styles([self.new_job()]), "B")
+
+    def test_a_discarded_draft_frees_its_slot_until_it_is_written_again(self):
+        a, b = self.new_job(), self.new_job()
+        self.styles([a, b])
+        app = self.write(b, "B")["application_id"]
+        self.run_cli("event", "--app", str(app), "--stage", "dead", "--source", "user")
+        c = self.new_job()
+        self.assertEqual(self.styles([c]), "B")  # b gave its B back
+        # A newer draft of b takes the slot again: A has a, B has b and c.
+        self.assertNotEqual(self.write(b, "B")["application_id"], app)
+        # Two ahead: the first is A either way, because a tie also gives A.
+        self.assertEqual(self.styles([self.new_job(), self.new_job()]), "AA")
+
+    def test_a_sent_application_that_later_died_keeps_its_slot(self):
+        a, b = self.new_job(), self.new_job()
+        self.styles([a, b])
+        app = self.write(b, "B")["application_id"]
+        self.send(app)
+        self.run_cli("event", "--app", str(app), "--stage", "dead", "--source", "user")
+        self.assertEqual(self.styles([self.new_job()]), "A")  # one each: a tie
+
+    def test_style_next_refuses_what_it_cannot_assign(self):
+        pk = self.new_job()
+        self.assertIn("no job", self.next(999, code=1)["error"])
+        self.assertIn("upwork", self.next(pk, "ojp", code=1)["error"])
+        self.run_cli("style", "next", "--site", "fiverr", "--job", str(pk), code=2)
+        self.run_cli("style", "next", "--site", "upwork", code=2)
+        self.assertIsNone(self.db().execute("SELECT style FROM jobs").fetchone()[0])
+
+    def test_draft_needs_the_assigned_style_or_a_reason(self):
+        pk = self.new_job()
+        for more in ({}, {"style_reason": "skipping the turn"}):
+            self.assertIn("ujf style next --site upwork --job %d" % pk,
+                          self.write(pk, "A", code=1, **more)["error"])
+        self.assertEqual(self.next(pk)["style"], "A")
+        self.assertIn("style_reason", self.write(pk, "B", code=1)["error"])
+        out = self.write(pk, "B", style_reason="the user asked for B")
+        saved = self.db().execute("SELECT style FROM applications WHERE id = ?",
+                                  (out["application_id"],)).fetchone()[0]
+        self.assertEqual((saved, self.next(pk)["style"]), ("B", "A"))
+
+    def test_a_reused_failed_draft_takes_the_new_style(self):
+        pk = self.new_job()
+        self.next(pk)
+        app = self.write(pk, "A")["application_id"]
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = 'failed' WHERE id = ?", (app,))
+        self.assertEqual(self.write(pk, "B", style_reason="r")["application_id"], app)
+        self.assertEqual(self.db().execute("SELECT style FROM applications").fetchone()[0], "B")
+
+    def test_stats_count_sent_only_by_the_style_that_went_out(self):
+        def one(site, style, *stages, sent=True):
+            pk = self.new_job(site)
+            self.assign(pk, style)
+            app = self.write(pk, style)["application_id"]
+            if sent:
+                self.send(app, *stages)
+            else:
+                for stage in stages:
+                    self.run_cli("event", "--app", str(app), "--stage", stage, "--source", "user")
+        one("upwork", "A")
+        one("upwork", "A", "viewed")
+        one("upwork", "A", "replied")  # a reply means it was opened
+        one("upwork", "A", "viewed", "dead", sent=False)
+        one("upwork", "B", "viewed", "replied", "interview", "hired")
+        one("ojp", "A", "replied")
+        one("ojp", "B")
+        one("ojp", "B", sent=False)
+        pk = self.new_job("ojp")  # marked sent, with no event on file: still sent
+        self.assign(pk, "B")
+        app = self.write(pk, "B")["application_id"]
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = 'sent' WHERE id = ?", (app,))
+        with self.db() as conn:
+            got = funnel.style_stats(conn)
+        row = lambda site, style, sent, opened, replied: {
+            "site": site, "style": style, "sent": sent, "opened": opened, "replied": replied}
+        self.assertEqual(got, [row("upwork", "A", 3, 2, 1), row("upwork", "B", 1, 1, 1),
+                               row("ojp", "A", 1, None, 1), row("ojp", "B", 2, None, 0)])
+        lines = self.run_cli("summary")["text"].split("\n")
+        start = lines.index(next(l for l in lines if l.startswith("Styles")))
+        self.assertEqual(lines[start:start + 4], [
+            "Styles      Upwork A: 3 sent, 2 opened, 1 replied",
+            "            Upwork B: 1 sent, 1 opened, 1 replied",
+            "            OnlineJobs A: 1 sent, 1 replied",
+            "            OnlineJobs B: 2 sent, 0 replied"])
+
+    def test_stats_with_nothing_sent_show_zeros(self):
+        with self.db() as conn:
+            got = funnel.style_stats(conn)
+        self.assertEqual([(r["site"], r["style"], r["sent"], r["opened"], r["replied"])
+                          for r in got],
+                         [("upwork", "A", 0, 0, 0), ("upwork", "B", 0, 0, 0),
+                          ("ojp", "A", 0, None, 0), ("ojp", "B", 0, None, 0)])
+
+
+class DiscardedOpeningTest(Base):
+    OPENING = "A thrown away line that no client read"
+
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+        self.n = 0
+
+    def new_job(self):
+        self.n += 1
+        return self.job("~x%d" % self.n)
+
+    def write(self, pk, text, code=0):
+        return self.run_cli("draft", "--json-file", self.file(letter(pk, text)), code=code)
+
+    def state(self, app, state):
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = ? WHERE id = ?", (state, app))
+
+    def dead(self, app):
+        self.run_cli("event", "--app", str(app), "--stage", "dead", "--source", "user")
+
+    def counts(self):
+        """Whether another job is still refused the opening. Leaves nothing behind."""
+        pk = self.new_job()
+        before = {r[0] for r in self.db().execute("SELECT id FROM applications")}
+        out = self.run_cli_any("draft", "--json-file", self.file(letter(pk, self.OPENING)))
+        with self.db() as conn:
+            for row in conn.execute("SELECT id FROM applications").fetchall():
+                if row[0] not in before:
+                    conn.execute("DELETE FROM applications WHERE id = ?", (row[0],))
+        if "error" in out:
+            self.assertIn("first six words", out["error"])
+        else:
+            self.assertEqual(out["echoes"], [])
+        return "error" in out
+
+    def run_cli_any(self, *argv):
+        try:
+            return self.run_cli(*argv)
+        except AssertionError:
+            return self.run_cli(*argv, code=1)
+
+    def test_a_dead_draft_that_was_never_sent_does_not_count(self):
+        for state in ("drafted", "failed"):
+            app = self.write(self.new_job(), self.OPENING)["application_id"]
+            self.state(app, state)
+            self.run_cli("event", "--app", str(app), "--stage", "viewed", "--source", "user")
+            self.assertTrue(self.counts(), state)  # live: only "dead" throws it away
+            self.dead(app)
+            self.assertFalse(self.counts(), state)
+
+    def test_anything_that_may_have_reached_a_client_still_counts(self):
+        for state in ("sent", "approved", "unknown"):
+            with self.db() as conn:
+                conn.execute("DELETE FROM events")
+                conn.execute("DELETE FROM applications")
+            app = self.write(self.new_job(), self.OPENING)["application_id"]
+            self.state(app, state)
+            self.dead(app)
+            self.assertTrue(self.counts(), state)
+
+    def test_a_sent_letter_counts_even_under_a_newer_draft(self):
+        pk = self.new_job()
+        self.state(self.write(pk, self.OPENING)["application_id"], "sent")
+        later = self.write(pk, "Second thoughts that were never mailed out")["application_id"]
+        self.assertTrue(self.counts())  # a live newer draft does not hide what was sent
+        self.dead(later)
+        self.assertTrue(self.counts())
+
+    def test_throwing_away_the_newest_draft_does_not_bring_an_older_one_back(self):
+        pk = self.new_job()
+        self.write(pk, self.OPENING)
+        self.dead(self.write(pk, "A different second try at the same")["application_id"])
+        self.assertFalse(self.counts())
+        # Writing again makes the job count again.
+        self.write(pk, self.OPENING)
+        self.assertTrue(self.counts())
+
+    def test_discarded_drafts_take_no_place_among_the_last_20(self):
+        self.write(self.new_job(), self.OPENING)
+        for i in range(19):
+            self.write(self.new_job(), "Filler %d holds one place in line" % i)
+        for i in range(3):
+            self.dead(self.write(self.new_job(), "Scrap %d holds no place at all" % i)
+                      ["application_id"])
+        self.assertTrue(self.counts())
+
+    def pick(self, pk, **more):
+        self.run_cli("hooks", "add", "--json-file",
+                     self.file(hook(pk, preview=self.OPENING, **more)))
+
+    def test_a_pick_for_a_thrown_away_draft_does_not_count(self):
+        for state, more in (("drafted", {}), ("failed", {}),
+                            ("drafted", {"verdict": "edited", "final_preview": self.OPENING})):
+            with self.db() as conn:
+                conn.execute("DELETE FROM hooks")
+            pk = self.new_job()
+            self.pick(pk, **more)
+            app = self.write(pk, self.OPENING)["application_id"]
+            self.state(app, state)
+            self.assertTrue(self.counts(), state)
+            self.dead(app)
+            self.assertFalse(self.counts(), state)
+            # A new draft brings the job, and its pick, back.
+            again = self.write(pk, "Another line altogether for the second go")["application_id"]
+            if again != app:
+                self.assertTrue(self.counts(), state)
+                self.dead(again)
+
+    def test_a_pick_still_counts_unless_its_job_was_thrown_away_unsent(self):
+        for state in ("sent", "approved", "unknown"):
+            with self.db() as conn:
+                for table in ("hooks", "events", "applications"):
+                    conn.execute("DELETE FROM %s" % table)
+            pk = self.new_job()
+            self.pick(pk)
+            app = self.write(pk, "The letter itself says something else entirely")["application_id"]
+            self.state(app, state)
+            self.dead(app)
+            self.assertTrue(self.counts(), state)
+        # Something was sent, and a later draft was thrown away.
+        with self.db() as conn:
+            for table in ("hooks", "events", "applications"):
+                conn.execute("DELETE FROM %s" % table)
+        pk = self.new_job()
+        self.pick(pk)
+        self.state(self.write(pk, "What actually went to the client that day")["application_id"],
+                   "sent")
+        self.dead(self.write(pk, "A follow on draft nobody ever saw")["application_id"])
+        self.assertTrue(self.counts())
+
+    def test_thrown_away_picks_take_no_place_among_the_last_20(self):
+        self.pick(self.new_job())
+        for i in range(19):
+            self.run_cli("hooks", "add", "--json-file", self.file(
+                hook(self.new_job(), preview="Pick %d keeps one place in line" % i)))
+        for i in range(3):
+            pk = self.new_job()
+            self.run_cli("hooks", "add", "--json-file", self.file(
+                hook(pk, preview="Scrapped pick %d keeps no place here" % i)))
+            self.dead(self.write(pk, "Scrap letter %d is thrown right out" % i)["application_id"])
+        self.assertTrue(self.counts())
+
+    def test_a_rejected_hook_does_not_count_and_a_picked_one_does(self):
+        pk = self.new_job()
+        self.run_cli("hooks", "add", "--json-file",
+                     self.file(hook(pk, verdict="rejected", preview=self.OPENING)))
+        self.assertFalse(self.counts())
+        self.run_cli("hooks", "add", "--json-file",
+                     self.file(hook(pk, preview=self.OPENING)))
+        self.assertTrue(self.counts())
 
 
 class AwaitTest(Base):
@@ -416,6 +1155,18 @@ class SummaryTest(Base):
         self.put("goal_basis", "net")
         self.assertIn("(after fees)   Earned: $1,100", self.summary())
 
+    def test_no_connects_cap(self):
+        self.put("connects_budget_week", None)
+        self.assertEqual(self.run_cli("settings", "get", "connects_budget_week")["value"], None)
+        # Nothing pulled yet: unknown, not zero.
+        self.assertIn("Connects    unknown (no cap)", self.summary().split("\n"))
+        for spent, shown in ((126, "126"), (0, "0")):
+            self.run_cli("snapshot", "--json-file",
+                         self.file(snapshot_data(connects_spent_week=spent)))
+            text = self.summary()
+            self.assertIn("Connects    %s spent this week (no cap)" % shown, text.split("\n"))
+            self.assertNotIn("None", text)
+
     def test_unknown_is_never_shown_as_zero(self):
         text = self.summary()
         self.assertIn("(gross)   Earned: unknown", text)
@@ -475,7 +1226,7 @@ class ExportAndMigrateTest(Base):
         header, first, second = self.read(out)
         first, second = dict(zip(header, first)), dict(zip(header, second))
         self.assertEqual((first["label"], first["state"], first["text_sent"]),
-                         ("'=HYPERLINK(1)", "drafted", "Hello"))
+                         ("'=HYPERLINK(1)", "drafted", "Opening for job 1"))
         self.assertEqual((second["label"], second["state"], second["bid"]), ("' @x", "", "-5.0"))
         self.assertNotIn("RAWTITLE", out.read_text())
 
@@ -556,6 +1307,188 @@ class PasteSentTest(Base):
         self.assertIn("no application", self.run_cli("paste-sent", "--app", 999, code=1)["error"])
 
 
+class SentTest(Base):
+    """T50: a send proven on the site lands as sent with no plugin hooks."""
+
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+
+    def rows(self, sql):
+        return [tuple(r) for r in self.db().execute(sql)]
+
+    def test_sent_moves_a_drafted_upwork_row_and_stores_the_ref(self):
+        app = self.draft(self.job("~demo1"))
+        self.assertEqual(self.run_cli("sent", "--app", app, "--site-ref", " 1999 "),
+                         {"application_id": app, "state": "sent", "site_ref": "1999"})
+        ((state, approved, sent, ref),) = self.rows(
+            "SELECT state, approved_at, sent_at, site_ref FROM applications")
+        self.assertEqual((state, ref), ("sent", "1999"))
+        self.assertTrue(approved.endswith("Z") and sent.endswith("Z"))
+        self.assertEqual(self.rows("SELECT application_id, stage, source, at FROM events"),
+                         [(app, "sent", "upwork", sent)])
+        self.assertEqual(self.rows("SELECT * FROM actions"), [])
+
+    def test_sent_moves_an_approved_ojp_row(self):
+        app = self.draft(self.job("55", site="ojp"))
+        ledger.mark_approved(self.db(), app)
+        approved = self.rows("SELECT approved_at FROM applications")[0][0]
+        self.run_cli("sent", "--app", app, "--site-ref", "abc123hash")
+        self.assertEqual(self.rows("SELECT state, approved_at, site_ref FROM applications"),
+                         [("sent", approved, "abc123hash")])
+        self.assertEqual(self.rows("SELECT stage, source FROM events"), [("sent", "ojp")])
+
+    def test_sent_records_a_row_already_marked_sent_by_hand(self):
+        # The T40 workaround: a drafted row with a sent event is not dead.
+        app = self.draft(self.job("~demo1"))
+        self.run_cli("event", "--app", app, "--stage", "sent", "--source", "upwork")
+        self.run_cli("sent", "--app", app, "--site-ref", "1999")
+        self.assertEqual(self.rows("SELECT state, site_ref FROM applications"), [("sent", "1999")])
+        self.assertEqual(self.rows("SELECT stage FROM events"), [("sent",)])
+
+    def test_ledger_strips_the_ref_and_refuses_a_non_string(self):
+        app = self.draft(self.job("~demo1"))
+        with self.assertRaises(ValueError):
+            ledger.record_sent(self.db(), app, 1999)
+        self.assertEqual(ledger.record_sent(self.db(), app, " 77 "), "sent")
+        self.assertEqual(self.rows("SELECT site_ref FROM applications"), [("77",)])
+
+    def test_sent_refuses_a_blank_ref(self):
+        app = self.draft(self.job("~demo1"))
+        for ref in ("", "   "):
+            out = self.run_cli("sent", "--app", app, "--site-ref", ref, code=1)
+            self.assertIn("site ref", out["error"])
+        self.assertEqual(self.rows("SELECT state, site_ref FROM applications"), [("drafted", None)])
+        self.assertEqual(self.rows("SELECT * FROM events"), [])
+
+    def test_sent_stores_a_missing_ref_on_a_hooked_send(self):
+        # T50b: the hook already moved the row to sent; only the ref is missing.
+        app = self.draft(self.job("~demo1"))
+        conn = self.db()
+        ledger.mark_approved(conn, app)
+        ledger.on_send_result(conn, app, True)
+        before = self.rows("SELECT state, approved_at, sent_at FROM applications")
+        events = self.rows("SELECT * FROM events")
+        self.assertEqual(self.run_cli("sent", "--app", app, "--site-ref", " 1999 "),
+                         {"application_id": app, "state": "sent", "site_ref": "1999"})
+        self.assertEqual(self.rows("SELECT state, approved_at, sent_at FROM applications"), before)
+        self.assertEqual(self.rows("SELECT site_ref FROM applications"), [("1999",)])
+        self.assertEqual(self.rows("SELECT * FROM events"), events)
+        # The same ref again changes nothing; a different one is refused.
+        self.run_cli("sent", "--app", app, "--site-ref", "1999")
+        out = self.run_cli("sent", "--app", app, "--site-ref", "2000", code=1)
+        self.assertIn("already holds site ref 1999", out["error"])
+        self.assertEqual(self.rows("SELECT state, approved_at, sent_at FROM applications"), before)
+        self.assertEqual(self.rows("SELECT site_ref FROM applications"), [("1999",)])
+        self.assertEqual(self.rows("SELECT * FROM events"), events)
+
+    def test_sent_refuses_a_dead_sent_row(self):
+        app = self.draft(self.job("~demo1"))
+        self.run_cli("sent", "--app", app, "--site-ref", "1")
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET site_ref = NULL")
+        self.run_cli("event", "--app", app, "--stage", "dead", "--source", "user")
+        self.assertIn("dead", self.run_cli("sent", "--app", app, "--site-ref", "1",
+                                           code=1)["error"])
+        self.assertEqual(self.rows("SELECT site_ref FROM applications"), [(None,)])
+
+    def test_sent_refuses_failed_unknown_and_missing_rows(self):
+        app = self.draft(self.job("~demo1"))
+        for state in ("failed", "unknown"):
+            with self.db() as conn:
+                conn.execute("UPDATE applications SET state = ?", (state,))
+            out = self.run_cli("sent", "--app", app, "--site-ref", "1", code=1)
+            self.assertIn("needs a drafted, approved or sent application; this one is %s" % state,
+                          out["error"])
+            self.assertEqual(self.rows("SELECT state, site_ref FROM applications"), [(state, None)])
+        self.assertEqual(self.rows("SELECT * FROM events"), [])
+        self.assertIn("no application",
+                      self.run_cli("sent", "--app", 999, "--site-ref", "1", code=1)["error"])
+
+    def test_sent_refuses_a_dead_row(self):
+        app = self.draft(self.job("~demo1"))
+        self.run_cli("event", "--app", app, "--stage", "dead", "--source", "user")
+        for state in ("drafted", "approved"):
+            with self.db() as conn:
+                conn.execute("UPDATE applications SET state = ?", (state,))
+            out = self.run_cli("sent", "--app", app, "--site-ref", "1", code=1)
+            self.assertIn("dead", out["error"])
+            self.assertEqual(self.rows("SELECT state, site_ref, sent_at FROM applications"),
+                             [(state, None, None)])
+        self.assertEqual(self.rows("SELECT stage FROM events"), [("dead",)])
+
+    def test_summary_style_counts_move_after_sent(self):
+        app = self.draft(self.job("~demo1"))
+        self.assertIn("Upwork A: 0 sent", self.run_cli("summary")["text"])
+        self.run_cli("sent", "--app", app, "--site-ref", "1999")
+        self.assertIn("Upwork A: 1 sent", self.run_cli("summary")["text"])
+        styles = {(r["site"], r["style"]): r["sent"] for r in funnel.style_stats(self.db())}
+        self.assertEqual(styles[("upwork", "A")], 1)
+
+
+class DraftRetiresOlderTest(Base):
+    """T50: a second draft for a job retires the older live draft."""
+
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+
+    def rows(self, sql):
+        return [tuple(r) for r in self.db().execute(sql)]
+
+    def test_a_new_draft_retires_the_older_one(self):
+        job = self.job("~demo1")
+        first = self.draft(job)
+        second = self.run_cli("draft", "--json-file", self.file(
+            letter(job, "A different opening entirely for this one", subject="S")))["application_id"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.rows("SELECT application_id, stage, source FROM events"),
+                         [(first, "dead", "user")])
+        self.assertEqual(self.rows("SELECT id, state FROM applications ORDER BY id"),
+                         [(first, "drafted"), (second, "drafted")])
+        third = self.run_cli("draft", "--json-file", self.file(
+            letter(job, "Yet another opening with nothing shared", subject="S")))["application_id"]
+        self.assertEqual(self.rows("SELECT application_id FROM events ORDER BY application_id"),
+                         [(first,), (second,)])
+        self.assertIn("dead", self.run_cli("sent", "--app", second, "--site-ref", "1",
+                                           code=1)["error"])
+        self.run_cli("sent", "--app", third, "--site-ref", "1")
+
+    def test_other_jobs_and_non_drafted_rows_are_left_alone(self):
+        job, other = self.job("~demo1"), self.job("~demo2")
+        kept = self.draft(other)
+        sent = self.draft(job)
+        self.run_cli("sent", "--app", sent, "--site-ref", "1")
+        approved = self.run_cli("draft", "--json-file", self.file(
+            letter(job, "A second letter after the first was sent", subject="S")))["application_id"]
+        ledger.mark_approved(self.db(), approved)
+        self.run_cli("draft", "--json-file", self.file(
+            letter(job, "A third letter with its own words here", subject="S")))
+        self.assertEqual(self.rows("SELECT application_id, stage FROM events ORDER BY id"),
+                         [(sent, "sent")])
+        self.assertNotIn(kept, [r[0] for r in self.rows("SELECT application_id FROM events")])
+
+    def test_a_drafted_row_that_reached_the_client_is_not_retired(self):
+        job = self.job("~demo1")
+        for stage in ("sent", "replied"):
+            hand = self.draft(job)
+            self.run_cli("event", "--app", hand, "--stage", stage, "--source", "upwork")
+            self.draft(job)
+            self.assertEqual(self.rows(
+                "SELECT stage FROM events WHERE application_id = %d" % hand), [(stage,)])
+
+    def test_a_failed_row_coming_back_retires_a_live_draft(self):
+        job = self.job("~demo1")
+        failed = self.draft(job)
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = 'failed' WHERE id = ?", (failed,))
+            live = conn.execute("INSERT INTO applications (job_pk, state, text_sent, style) "
+                                "VALUES (?, 'drafted', 'x', 'A')", (job,)).lastrowid
+        back = self.draft(job)
+        self.assertEqual(back, failed)
+        self.assertEqual(self.rows("SELECT application_id, stage FROM events"), [(live, "dead")])
+
+
 class WriterTest(Base):
     def setUp(self):
         super().setUp()
@@ -594,11 +1527,14 @@ class WriterTest(Base):
     def test_proof_remove(self):
         self.add("proof", {"text": "Keep me"})
         self.add("proof", {"text": "Duplicate"})
+        self.add("proof", {"text": "Keep me too"})
+        # A middle id, so a delete that reaches neighbouring rows is caught.
         self.assertEqual(self.run_cli("proof", "remove", "--id", "2"), {"removed": 2})
-        self.assertEqual([p["text"] for p in self.run_cli("proof", "list")["proof"]], ["Keep me"])
+        self.assertEqual(sorted(p["text"] for p in self.run_cli("proof", "list")["proof"]),
+                         ["Keep me", "Keep me too"])
         self.run_cli("proof", "remove", "--id", "2", code=1)
         self.run_cli("proof", "remove", "--id", "x", code=2)
-        self.assertEqual(self.size("proof"), 1)
+        self.assertEqual(self.size("proof"), 2)
 
     def test_only_proof_has_remove(self):
         for command in ("keywords", "qbank"):

@@ -91,6 +91,12 @@ class CommandsTest(unittest.TestCase):
                        "one batch at the end", "$ARGUMENTS", "send N"):
             self.assertIn(needle, body, needle)
 
+    def test_check_jobs_takes_one_reply_for_the_run(self):
+        body = flat("check-jobs")
+        for needle in ("2 or 3 openings", "One reply covers the whole run", "nothing is sent",
+                       "`call` `skip`", "frees its style slot"):
+            self.assertIn(needle, body, needle)
+
     def test_apply_paste_mode_logs_only_after_confirmation(self):
         body = flat("apply")
         self.assertIn("Only after the user says they sent it, run `python3 -m ujf paste-sent "

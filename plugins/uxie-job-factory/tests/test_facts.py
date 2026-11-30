@@ -80,6 +80,19 @@ class FeatureTest(unittest.TestCase):
             ({}, None)])
         self.check("connects_cost", [({"connects_cost": 10}, None)], connects_budget_week=0)
 
+    def test_no_connects_cap_drops_the_feature_from_the_score(self):
+        capped = facts.sheet(FULL, USER)
+        out = facts.sheet(FULL, dict(USER, connects_budget_week=None))
+        self.assertIsNone(out["features"]["connects_cost"])
+        self.assertEqual((capped["known"], out["known"]), (7, 6))
+        # The other weights renormalize: (15*.8 + 15*.5 + 10*.5 + 20 + 15*.7 + 15) / 90
+        self.assertEqual(out["score"], 78)
+        # The cost of a job no longer moves the score at all.
+        self.assertEqual(facts.sheet(dict(FULL, connects_cost=500),
+                                     dict(USER, connects_budget_week=None))["score"], 78)
+        self.assertIn("Cost: 10 Connects. Weekly Connects budget: no cap.", out["lines"])
+        self.assertIn("Cost: 10 Connects. Weekly Connects budget: 100.", capped["lines"])
+
     def test_rate_fit(self):
         self.check("rate_fit", [
             ({"budget_max": 15}, 1), ({"budget_max": 40}, 1), ({"budget_max": 14}, .6),
@@ -180,6 +193,63 @@ class LinesTest(unittest.TestCase):
     def test_missing_inputs_show_unknown(self):
         text = "\n".join(facts.sheet({}, USER)["lines"])
         self.assertGreaterEqual(text.count("unknown"), 6)
+
+
+READING = {"client": "direct owner", "sees_first": "cover letter",
+           "entry": "we lost two weeks to this", "crowd": "years of experience",
+           "fact": "none", "register": "blunt"}
+
+
+class ReadingTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.mkdtemp(prefix="ujf-test-")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.conn = db.connect(Path(tmp) / "t.sqlite")
+        self.addCleanup(self.conn.close)
+
+    def record(self, job_id="~demo", call="submit_now", **more):
+        return facts.record(self.conn, "upwork", job_id, None, "Demo", call, None, None, None,
+                            None, None, None, **more)
+
+    def stored(self, pk):
+        return tuple(self.conn.execute(
+            "SELECT reading, reading_saved_at, checks FROM jobs LEFT JOIN applications "
+            "ON job_pk = jobs.id WHERE jobs.id = ?", (pk,)).fetchone())
+
+    def test_reading_round_trips(self):
+        for reading in (READING, dict(READING, why="they are tired of it")):
+            pk = self.record(reading=reading)
+            self.assertEqual(facts.reading(self.conn, pk), reading)
+        self.assertRegex(self.stored(pk)[1], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertIsNone(facts.reading(self.conn, 999))
+
+    def test_records_work_without_a_reading(self):
+        for call in ("skip", "scam", "submit_now"):
+            pk = self.record(job_id=call, call=call)
+            self.assertEqual(self.stored(pk), (None, None, None))
+            self.assertIsNone(facts.reading(self.conn, pk))
+
+    def test_judging_again_without_a_reading_keeps_it_and_its_date(self):
+        pk = self.record(reading=READING)
+        with self.conn:
+            self.conn.execute("UPDATE jobs SET reading_saved_at = '2026-01-01T00:00:00Z'")
+        self.record(call="park")
+        self.assertEqual((facts.reading(self.conn, pk), self.stored(pk)[1]),
+                         (READING, "2026-01-01T00:00:00Z"))
+        newer = dict(READING, entry="a second quote")
+        self.record(reading=newer)
+        self.assertEqual(facts.reading(self.conn, pk), newer)
+        self.assertGreater(self.stored(pk)[1], "2026-01-02")
+
+    def test_a_bad_reading_is_refused_and_nothing_is_written(self):
+        bad = ["text", [], {}, dict(READING, extra="x"), dict(READING, why=""),
+               dict(READING, why=None), dict(READING, entry="  "), dict(READING, client=5),
+               dict(READING, fact=None)]
+        bad += [{k: v for k, v in READING.items() if k != missing} for missing in READING]
+        for value in bad:
+            with self.assertRaises(ValueError, msg=value):
+                self.record(reading=value)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 0)
 
 
 class RecordTest(unittest.TestCase):

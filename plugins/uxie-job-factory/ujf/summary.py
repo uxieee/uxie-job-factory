@@ -53,6 +53,18 @@ def _rate(rate: Optional[float], ladder: list, currency: str) -> str:
     return text
 
 
+def _styles(rows: List[dict]) -> List[str]:
+    lines = []
+    for number, row in enumerate(rows):
+        counts = ["%d sent" % row["sent"]]
+        if row["opened"] is not None:
+            counts.append("%d opened" % row["opened"])
+        counts.append("%d replied" % row["replied"])
+        lines.append(_row("" if number else "Styles", "%s %s: %s" % (
+            _SITES[row["site"]], row["style"], ", ".join(counts))))
+    return lines
+
+
 def _bottleneck(state: dict) -> List[str]:
     stage, fix, counts = state["weakest"], state["fix"], state["funnel_week"]
     if stage is None:
@@ -88,11 +100,16 @@ def text(conn: sqlite3.Connection, today: date) -> str:
             plan["weekly_proposals_target"], plan["weekly_connects_target"],
             " (starting guess)" if plan["labeled_guess"] else "")))
     used = meters["connects_used"]
-    lines.append(_row("Connects", "unknown" if used is None else "%g of %s budget" % (
-        used, meters["connects_budget"])))
+    budget = meters["connects_budget"]
+    if budget is None:  # the user set no weekly cap
+        connects = "unknown (no cap)" if used is None else "%g spent this week (no cap)" % used
+    else:
+        connects = "unknown" if used is None else "%g of %s budget" % (used, budget)
+    lines.append(_row("Connects", connects))
     phase = {1: "1 (first reviews): 0 of 1 done", 2: "2"}.get(meters["phase"], "unknown")
     lines.append(_row("Phase", phase))
     lines.append(_row("Rate", _rate(s["rate"], s["rate_ladder"] or [], currency)))
+    lines += _styles(funnel.style_stats(conn))
     lines += _bottleneck(state)
     threshold = settings.get(conn, "freelancer_plus_reminder_at")
     if threshold is not None and earned is not None and earned >= threshold:

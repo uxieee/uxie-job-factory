@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeSession } from '../core/session.mjs';
 import { CODES } from '../core/errors.mjs';
 import { makeGateway } from '../core/gateway.mjs';
+import { tempDir } from './tmp.mjs';
 
-const sess = () => { const f = join(mkdtempSync(join(tmpdir(), 'ojp-')), 's.json'); writeSession({ version: 1, cookies: { ci_session: 'S', cf_clearance: 'C', ojv2hs: 'V' }, jobseekerId: 1 }, { sessionFile: f }); return f; };
+const sess = () => { const f = join(tempDir('ojp-'), 's.json'); writeSession({ version: 1, cookies: { ci_session: 'S', cf_clearance: 'C', ojv2hs: 'V' }, jobseekerId: 1 }, { sessionFile: f }); return f; };
 const resp = (status, body, type = 'text/html') => ({ status, headers: new Headers({ 'content-type': type }), text: async () => body, url: '' });
 const noSleep = { sleepImpl: async () => {}, randomImpl: () => 0.5 };
 

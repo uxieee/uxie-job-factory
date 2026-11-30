@@ -6,7 +6,7 @@ from typing import Optional
 
 from ujf import paths
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 6
 
 _DDL_V1 = """
 CREATE TABLE settings (
@@ -95,6 +95,43 @@ CREATE TABLE rate_calls (
 """
 
 
+# Version 2: the reading of a post (JSON). Its quote ages out like the keyword excerpts.
+_DDL_V2 = """
+ALTER TABLE jobs ADD COLUMN reading TEXT;
+ALTER TABLE jobs ADD COLUMN reading_saved_at TEXT;
+"""
+
+# Version 3: the word a post asked applicants to open with, so opening checks can skip it.
+_DDL_V3 = """
+ALTER TABLE applications ADD COLUMN code_word TEXT;
+"""
+
+# Version 4: which openings the user picked, rejected or edited, and why in their words.
+_DDL_V4 = """
+CREATE TABLE hooks (
+    id INTEGER PRIMARY KEY,
+    job_pk INTEGER REFERENCES jobs(id),
+    site TEXT, gist TEXT, preview TEXT, stands_on TEXT,
+    verdict TEXT CHECK (verdict IN ('picked','rejected','edited')),
+    reason TEXT, final_preview TEXT,
+    application_id INTEGER REFERENCES applications(id),
+    style TEXT CHECK (style IN ('A','B')),
+    at TEXT
+);
+"""
+
+# Version 5: the writing style a job was assigned, and the one its letter was written in.
+_DDL_V5 = """
+ALTER TABLE jobs ADD COLUMN style TEXT CHECK (style IN ('A','B'));
+ALTER TABLE applications ADD COLUMN style TEXT CHECK (style IN ('A','B'));
+"""
+
+# Version 6: the site's own id for a proven send (Upwork proposal id or OJP thread hash).
+_DDL_V6 = """
+ALTER TABLE applications ADD COLUMN site_ref TEXT;
+"""
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     """Bring the schema to SCHEMA_VERSION using PRAGMA user_version."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -109,6 +146,31 @@ def migrate(conn: sqlite3.Connection) -> None:
                 if stmt.strip():
                     conn.execute(stmt)
             conn.execute("PRAGMA user_version = 1")
+        if version < 2:
+            for stmt in _DDL_V2.split(";"):
+                if stmt.strip():
+                    conn.execute(stmt)
+            conn.execute("PRAGMA user_version = 2")
+        if version < 3:
+            for stmt in _DDL_V3.split(";"):
+                if stmt.strip():
+                    conn.execute(stmt)
+            conn.execute("PRAGMA user_version = 3")
+        if version < 4:
+            for stmt in _DDL_V4.split(";"):
+                if stmt.strip():
+                    conn.execute(stmt)
+            conn.execute("PRAGMA user_version = 4")
+        if version < 5:
+            for stmt in _DDL_V5.split(";"):
+                if stmt.strip():
+                    conn.execute(stmt)
+            conn.execute("PRAGMA user_version = 5")
+        if version < 6:
+            for stmt in _DDL_V6.split(";"):
+                if stmt.strip():
+                    conn.execute(stmt)
+            conn.execute("PRAGMA user_version = 6")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")

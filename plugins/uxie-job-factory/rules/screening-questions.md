@@ -1,6 +1,10 @@
 # Screening questions
 
 - Since 2024 the KISS goes in the first question's box, because it is seen first. What goes in the cover letter then is unknown, so ask the user. [Molongski: dXfoJt76Qjs-M028]
+- Write that first box from `kiss-upwork.md`, in the job's style: open with the hook, then answer the question asked. [ours]
+- The preview cut is measured on that first box. Which text Upwork lists for a post with questions is unverified, so check it live. [ours]
+- A code word goes first and plain, exactly as asked, because the first word is what a structured client sees. [Molongski: gWEb3nwoVmY-R001]
+- Put no slogan between the code word and the answer. [ours]
 - Questions written into the job description are answered inside the letter, once. Structured questions are answered in the `answers` field. [ours]
 - Keep a per-user question bank. Write down questions seen in posts and prepare true answers. [Molongski: dXfoJt76Qjs-M027]
 - Tell Upwork template questions from the client's customized ones. A reworded template next to the original is a consistency test, so answer both the same way. [Molongski: dXfoJt76Qjs-M027]

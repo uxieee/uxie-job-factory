@@ -54,6 +54,32 @@ def _reached(apps: List[tuple], stage: str) -> int:
     return sum(1 for _, index in apps if index >= STAGES.index(stage))
 
 
+def style_stats(conn: sqlite3.Connection) -> List[dict]:
+    """All-time results of sent applications by site and writing style, always four rows.
+
+    A reply counts as opened too. OnlineJobs reports no opens, so there it is None.
+    Letters with no recorded style (imported history) are left out.
+    """
+    furthest: Dict[int, int] = {}
+    keys: Dict[int, tuple] = {}
+    for row in conn.execute(
+            "SELECT a.id, j.site, a.style, e.stage FROM applications a "
+            "JOIN jobs j ON j.id = a.job_pk LEFT JOIN events e ON e.application_id = a.id "
+            "WHERE a.state = 'sent' AND a.style IS NOT NULL"):
+        keys[row["id"]] = (row["site"], row["style"])
+        index = STAGES.index(row["stage"]) if row["stage"] in STAGES else 0
+        furthest[row["id"]] = max(index, furthest.get(row["id"], 0))
+    out = []
+    for site in ("upwork", "ojp"):
+        for style in ("A", "B"):
+            reached = [furthest[i] for i, key in keys.items() if key == (site, style)]
+            count = lambda stage: sum(1 for index in reached if index >= STAGES.index(stage))
+            out.append({"site": site, "style": style, "sent": len(reached),
+                        "opened": None if site == "ojp" else count("viewed"),
+                        "replied": count("replied")})
+    return out
+
+
 def week_counts(conn: sqlite3.Connection, today: date, site: Optional[str] = None) -> dict:
     """Cumulative counts over the 7 local days ending today. OJP has no viewed (None)."""
     apps = _furthest(conn, site, today - timedelta(days=6), today)

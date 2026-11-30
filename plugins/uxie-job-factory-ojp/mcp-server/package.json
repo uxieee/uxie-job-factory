@@ -6,7 +6,7 @@
   "bin": { "ojp-mcp": "./stdio.mjs" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test \"test/**/*.test.mjs\"",
+    "test": "node scripts/test-clean.mjs",
     "live-proof": "node scripts/live-proof.mjs"
   },
   "dependencies": {

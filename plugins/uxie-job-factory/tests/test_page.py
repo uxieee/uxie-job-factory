@@ -4,6 +4,8 @@ import re
 import shutil
 import sys
 import tempfile
+import json
+import subprocess
 import unittest
 from datetime import date
 from pathlib import Path
@@ -110,6 +112,142 @@ class SeedTest(unittest.TestCase):
         sites = {r["step"]: (r["upwork"]["rate"], r["ojp"]["rate"]) for r in i["sites"]["rows"]}
         self.assertEqual(sites, {"Viewed": (59, None), "Replied": (35, 31), "Interviewed": (8, 0)})
         self.assertEqual(i["sites"]["title"], "Both sites reply about the same")
+
+
+class RowGuardTest(unittest.TestCase):
+    """Runs the page's own esc, num and toRow in node: score, cost and an unknown site
+    reach innerHTML, so they must come out as numbers or escaped text."""
+
+    def run_rows(self, rows):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is needed for this test (CI installs it)")
+        html = PAGE.read_text(encoding="utf-8")
+        script = html[html.index("<script>", html.index("</head>")) + 8:]
+        start = script.index("const STAGES=")
+        end = script.index("\nasync function api(")  # toRow is the last thing before it
+        code = script[start:end] + "\nprocess.stdout.write(JSON.stringify(%s.map(toRow)))" % json.dumps(rows)
+        out = subprocess.run([node, "-e", code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def row(self, **over):
+        r = {"id": 1, "date": "2026-11-26", "site": "upwork", "label": "Made-up job", "score": 70,
+             "call": "submit_now", "cost": 12, "cost_unit": "connects", "status": "Sent",
+             "earned": None, "running_balance": None, "notes": "", "follow_up": "",
+             "posted_stamp": False, "readonly_fields": [], "link": None, "reasons": "",
+             "subject": None, "text_sent": None, "history": []}
+        r.update(over)
+        return r
+
+    def test_score_and_cost_only_pass_finite_numbers(self):
+        hostile = '<img src=x onerror="alert(1)">'
+        out = self.run_rows([self.row(score=hostile, cost=hostile), self.row(score="70", cost=True),
+                             self.row(score=None, cost=None), self.row(score=84, cost=3, cost_unit="ap")])
+        self.assertEqual([(r["score"], r["cost"]) for r in out],
+                         [(None, ""), (None, ""), (None, ""), (84, "3 AP")])
+
+    def test_unknown_site_is_escaped(self):
+        out = self.run_rows([self.row(site='<img src=x onerror="alert(1)">'), self.row(site="ojp")])
+        self.assertEqual(out[0]["site"], "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;")
+        self.assertEqual(out[1]["site"], "OnlineJobs")
+
+
+class ConnectsMeterTest(unittest.TestCase):
+    """Runs the page's own meter() and phase() in node with a stand-in page."""
+
+    def meter(self, used, budget):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is needed for this test (CI installs it)")
+        html = PAGE.read_text(encoding="utf-8")
+        start = html.index("\nfunction meter(")
+        code = html[start:html.index("\n/* status: a circle", start)]
+        meters = {"connects_used": used, "connects_budget": budget, "ap_balance": None, "ap_max": 60,
+                  "phase": None, "rate": None, "rate_ladder": []}
+        stub = """const els={},tips={};
+const node=()=>({innerHTML:'',textContent:'',kids:{},querySelector(s){return this.kids[s]||(this.kids[s]=node())},querySelectorAll(){return[]}});
+const $=s=>els[s]||(els[s]=node()), tip1=(el,t)=>{for(const k in els)if(els[k]===el)tips[k]=t}, money=n=>'$'+n;
+const S={meters:%s};""" % json.dumps(meters)
+        report = """
+phase();const m=$('#m-conn');process.stdout.write(JSON.stringify({value:m.querySelector('.mv').innerHTML,
+bar:m.querySelector('.seg').innerHTML,small:m.querySelector('small').textContent,tip:tips['#m-conn']}))"""
+        out = subprocess.run([node, "-e", stub + code + report], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_no_cap_shows_spend_and_no_left_figure(self):
+        m = self.meter(126, None)
+        self.assertEqual(m["value"], "126 <span>spent this week, no cap</span>")
+        self.assertEqual((m["bar"], m["small"]), ("", ""))
+        for text in m.values():
+            for wrong in ("left", "over", "null", "NaN", " of "):
+                self.assertNotIn(wrong, text)
+
+    def test_no_cap_without_a_snapshot(self):
+        m = self.meter(None, None)
+        self.assertEqual(m["value"], "n/a <span>spent this week, no cap</span>")
+        self.assertEqual(m["small"], "Run /scoreboard")
+        self.assertNotIn("null", "".join(m.values()))
+
+    def test_with_a_cap_the_meter_is_unchanged(self):
+        m = self.meter(126, 150)
+        self.assertEqual((m["value"], m["small"]), ("126 <span>of 150</span>", "24 left"))
+        self.assertEqual(m["bar"].count('class="on"'), 13)
+        self.assertEqual(self.meter(160, 150)["small"], "10 over budget")
+
+    def test_budgets_card_does_not_promise_a_warning_without_a_cap(self):
+        self.assertIn("<h2>Budgets</h2><p>Set a Connects budget and the plugin warns you before you go over. "
+                      "Leave it empty for no cap.</p>", PAGE.read_text(encoding="utf-8"))
+
+    def test_settings_empty_connects_saves_null_and_says_so(self):
+        html = PAGE.read_text(encoding="utf-8")
+        self.assertIn('<label for="s-connects">Connects per week<small>empty = no cap</small></label>', html)
+        self.assertIn("$('#s-connects').value=s.connects_budget_week??''", html)
+        self.assertIn("connects_budget_week:num('#s-connects')", html)
+        self.assertIn("num=id=>$(id).value===''?null:Number($(id).value)", html)
+
+
+class StyleCardsTest(unittest.TestCase):
+    STATS = [{"site": "upwork", "style": "A", "sent": 12, "opened": 7, "replied": 3},
+             {"site": "upwork", "style": "B", "sent": 9, "opened": 0, "replied": 0},
+             {"site": "ojp", "style": "A", "sent": 4, "opened": None, "replied": 1},
+             {"site": "ojp", "style": "B", "sent": 0, "opened": None, "replied": 0}]
+
+    def cards(self):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is needed for this test (CI installs it)")
+        html = PAGE.read_text(encoding="utf-8")
+        start = html.index("function styleCards(")
+        code = html[start:html.index("/* ---------- settings", start)]
+        stub = ("const els={};const $=s=>els[s]=els[s]||{innerHTML:''};"
+                "const S={styles:%s};" % json.dumps(self.STATS))
+        out = subprocess.run([node, "-e", stub + code + ";styleCards();process.stdout.write($('#styles').innerHTML)"],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        tables = {}
+        for card in out.stdout.split("<section")[1:]:
+            title = re.search(r"<h2>(.*?)</h2>", card).group(1)
+            tables[title] = [re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row)
+                             for row in re.findall(r"<tr>(.*?)</tr>", card)]
+        return out.stdout, tables
+
+    def test_two_styles_side_by_side_for_each_site(self):
+        _, tables = self.cards()
+        head = ["All time", 'A "attitude"', 'B "answer-first"']
+        self.assertEqual(tables, {
+            "Writing styles on Upwork": [head, ["Sent", "12", "9"], ["Opened", "7", "0"], ["Replied", "3", "0"]],
+            "Writing styles on OnlineJobs": [head, ["Sent", "4", "0"],
+                                             ["Opened", "not reported", "not reported"], ["Replied", "1", "0"]]})
+
+    def test_no_pills_or_badges(self):
+        html, _ = self.cards()
+        for word in ("pill", "badge", "chip", "tag"):
+            self.assertNotIn('class="' + word, html)
+
+    def test_insights_draws_them_even_with_nothing_sent(self):
+        html = PAGE.read_text(encoding="utf-8")
+        body = html[html.index("function insights(){"):]
+        self.assertLess(body.index("styleCards();"), body.index("if(!f.sent)"))
+        self.assertIn('<div class="grid2" id="styles"></div>', html)
 
 
 if __name__ == "__main__":

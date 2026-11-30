@@ -18,10 +18,11 @@ Read these before anything else, in this order:
 
 Run every command with `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"` in front. `python3 -m ujf init` prints the data folder as `home`; write input JSON files to its `tmp` folder. Every command prints JSON. If it prints `error`, stop and tell the user.
 
-- `python3 -m ujf draft --json-file <file>` with exactly `{"job_pk": ..., "subject": ..., "text": ...}`. `job_pk` comes from `python3 -m ujf judge record --json-file <file>`.
+- `python3 -m ujf draft --json-file <file>` with `{"job_pk": ..., "subject": ..., "text": ..., "grabber": ..., "style": ...}`, plus the optional keys. Drafts are made by the `kiss-writing` or `ojp` skill after the user picks an opening; those skills say what each key holds. `draft` refuses a job with no saved reading or no assigned style, so never draft from here without them. `job_pk` comes from `python3 -m ujf judge record --json-file <file>`.
 - `python3 -m ujf await --json-file <file>` with `{"tool": ..., "input": ..., "label": ...}`.
 - `python3 -m ujf stuck`
 - `python3 -m ujf readback --app <application_id> --found true` or `--found false`
+- `python3 -m ujf sent --app <application_id> --site-ref <proposal id or thread hash>`
 
 ## Tools
 
@@ -44,7 +45,7 @@ An approval lasts 15 minutes and covers that exact content. Any change means a n
 
 This covers `manage_proposals` (create, accept_invitation, edit, withdraw, decline_invitation, send_proposal), `update_profile` writes, `respond_to_offer` decline and request_changes, `manage_meetings` writes, `submit_milestones` and `boost_profile` writes. Do not use `await` for any of them.
 
-1. For a new proposal or an accepted invitation, run `draft` before the preview call, so the item links to the draft. The `job_id` you gave `judge record` must be the exact string you pass as `params.job_reference` (the numeric job id). `accept_invitation` takes `invitation_uid` from `list_freelancer_proposals` action `invitations` (not from `list_offers`) and has no `job_reference`, so the item is not linked to its draft. Say so, and say the draft will stay marked drafted.
+1. For a new proposal or an accepted invitation, make sure the draft exists (run `draft` through the writing skill) before the preview call, so the item links to the draft. The `job_id` you gave `judge record` must be the exact string you pass as `params.job_reference` (the numeric job id). `accept_invitation` takes `invitation_uid` from `list_freelancer_proposals` action `invitations` (not from `list_offers`) and has no `job_reference`, so the item is not linked to its draft. Say so, and say the draft will stay marked drafted.
 2. For a new proposal, follow the two previews in the send steps. Only the second one is presented for approval.
 3. Call the preview tool. Meeting writes, milestones and boost writes also show a pop-up on this first call; the user answers it.
    - Fixed-price `create` can answer `status: "terms_required"`. That is not a preview and nothing was sent. Ask the user for the estimated duration and the payment mode, check the allowed values with `get_tool_help`, and call `create` again with `estimated_duration` and `payment_mode`. Never pick them yourself.
@@ -65,7 +66,7 @@ Warnings to say before the item: withdrawing does not return Connects and blocks
 
 Use `await` only for `send_message`, `start_attachment_upload`, `confirm_attachment_upload`, OnlineJobs `apply_to_job` and OnlineJobs `raw_request` writes.
 
-1. Build the exact input you will call the tool with. For Upwork that is the live `{action, org_uid, params}` object. For `send_message` action `send`, the message text goes in `params.message`. For an OnlineJobs application it is the tool's own arguments; run `draft` first, then call `apply_to_job` without confirm to see its preview.
+1. Build the exact input you will call the tool with. For Upwork that is the live `{action, org_uid, params}` object. For `send_message` action `send`, the message text goes in `params.message`. For an OnlineJobs application it is the tool's own arguments; make sure the draft exists, then call `apply_to_job` without confirm to see its preview.
 2. Write `{"tool": "<tool name>", "input": <that object>, "label": "<what will be sent, to whom>"}` to a file in `tmp` and run `await`. It prints the item `number`.
 3. Show the exact text or file name, headed `Item N`. The pop-up shows the same item number and the fields being sent. If they differ, the user clicks No. Ask for "send N" and stop.
 4. Call the tool with input identical to the file, every key and every character (for `apply_to_job`, the same input plus `confirm:true`). Anything different is blocked.
@@ -87,6 +88,17 @@ Run `python3 -m ujf stuck` after any send that errored, timed out or looked odd,
 - An expired preview: make a new one. Never confirm a stale id.
 
 After a confirmed proposal, read it back with `list_freelancer_proposals` action `get` and report the stored `terms.connectsBid`.
+
+## Recording a confirmed send
+
+Every send the site confirms is recorded with `python3 -m ujf sent --app <application_id> --site-ref <proposal id or thread hash>`, whether or not the hooks ran:
+
+- Upwork: after `confirm_preview`, when `list_freelancer_proposals` action `get` shows the proposal, pass its proposal id.
+- OnlineJobs: when the `apply_to_job` result is verified (the new thread is in the sent list), pass its thread hash.
+
+`ujf sent` refuses an unknown row. When a send was unclear and a later read-back proves it, run `readback --app <id> --found true` instead.
+
+If the user sent an older, retired draft rather than the current one, re-draft that exact text first with `draft`, then run `ujf sent` on the new row.
 
 ## Stop points
 

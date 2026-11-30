@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 import tempfile
@@ -12,6 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ujf import db, retention  # noqa: E402
 
 NOW = datetime(2026, 11, 26, 12, 0, 0, tzinfo=timezone.utc)
+
+
+READING = {"client": "direct owner", "sees_first": "cover letter",
+           "entry": "we lost two weeks to this", "why": "they are tired of it",
+           "crowd": "years of experience", "fact": "none", "register": "blunt"}
 
 
 def ago(days, seconds=0):
@@ -51,7 +57,7 @@ class RetentionTest(unittest.TestCase):
         before = (self.row("jobs", old), self.row("applications", app), self.row("keywords", kw_old),
                   self.row("actions", action))
         counts = retention.prune(self.conn, now=NOW)
-        self.assertEqual(counts, {"snapshots": 0, "jobs": 1, "keywords": 1})
+        self.assertEqual(counts, {"snapshots": 0, "jobs": 1, "keywords": 1, "readings": 0})
         self.assertEqual(self.row("jobs", old),
                          dict(before[0], upwork_title=None, upwork_posted_at=None))
         self.assertEqual(self.row("applications", app), before[1])
@@ -61,16 +67,42 @@ class RetentionTest(unittest.TestCase):
             self.assertEqual(self.row("jobs", pk)["upwork_title"], "Raw title")
         self.assertEqual(self.row("keywords", kw_new)["excerpt"], "new")
         self.assertEqual(retention.prune(self.conn, now=NOW),
-                         {"snapshots": 0, "jobs": 0, "keywords": 0})
+                         {"snapshots": 0, "jobs": 0, "keywords": 0, "readings": 0})
 
     def test_raw_value_with_no_readable_date_is_removed(self):
         a, b = self.job("a", None), self.job("b", "garbage")
         kw = self.insert("keywords", phrase="p", excerpt="raw", excerpt_saved_at=None)
         self.assertEqual(retention.prune(self.conn, now=NOW),
-                         {"snapshots": 0, "jobs": 2, "keywords": 1})
+                         {"snapshots": 0, "jobs": 2, "keywords": 1, "readings": 0})
         self.assertIsNone(self.row("jobs", a)["upwork_title"])
         self.assertIsNone(self.row("jobs", b)["upwork_posted_at"])
         self.assertIsNone(self.row("keywords", kw)["excerpt"])
+
+    def reading(self, job_id, saved, value=None):
+        value = json.dumps(READING) if value is None else value
+        return self.insert("jobs", site="ojp", job_id=job_id, label="ours", call="park",
+                           reasons="our reasons", reading=value, reading_saved_at=saved)
+
+    def test_prune_removes_only_the_entry_quote_from_an_old_reading(self):
+        old, edge, fresh = (self.reading("o", ago(30, 1)), self.reading("e", ago(30)),
+                            self.reading("f", ago(1)))
+        undated = self.reading("u", None)
+        before = self.row("jobs", old)
+        self.assertEqual(retention.prune(self.conn, now=NOW)["readings"], 2)
+        for pk in (old, undated):
+            self.assertEqual(json.loads(self.row("jobs", pk)["reading"]),
+                             dict(READING, entry=None))
+        self.assertEqual(dict(self.row("jobs", old), reading=None), dict(before, reading=None))
+        for pk in (edge, fresh):
+            self.assertEqual(json.loads(self.row("jobs", pk)["reading"]), READING)
+        self.assertEqual(retention.prune(self.conn, now=NOW)["readings"], 0)
+
+    def test_an_old_reading_that_cannot_be_read_is_removed_whole(self):
+        bad = [self.reading(str(i), ago(40), value) for i, value in
+               enumerate(("not json", "[1]", '"a quote"'))]
+        self.assertEqual(retention.prune(self.conn, now=NOW)["readings"], 3)
+        for pk in bad:
+            self.assertIsNone(self.row("jobs", pk)["reading"])
 
     def test_offset_timestamps_are_compared_as_times(self):
         pk = self.job("a", "2026-10-27T19:00:00+08:00")  # 11:00Z, one hour past 30 days

@@ -168,11 +168,82 @@ class SkillsTest(unittest.TestCase):
                               (command, "`python3 -m ujf summary` and show")):
             self.assertLess(body.index("rated you 4.5"), body.index(summary))
 
+    def test_no_connects_cap(self):
+        body = flat("job-judging")
+        for needle in ("`connects_budget_week` is null", "there is no cap",
+                       "fit and freshness only", 'never say "over budget" or "budget left"',
+                       "hard stops",
+                       "never skip or hold back a job because of how many Connects have been spent",
+                       "Still pass `connects_cost` to the sheet and record the cost, so spending is tracked"):
+            self.assertIn(needle, body, needle)
+        setup = " ".join(
+            (PLUGIN / "commands" / "job-setup.md").read_text(encoding="utf-8").split())
+        for needle in ("The weekly Connects budget is optional", "empty means no cap",
+                       "`settings set connects_budget_week` with a file holding `null`",
+                       "do not suggest a number", "Do not skip that save"):
+            self.assertIn(needle, setup, needle)
+
+    def test_judging_records_the_reading(self):
+        body = flat("job-judging")
+        for needle in ("`client`, `sees_first`, `entry`, `crowd`, `fact`, `register`",
+                       "`why`", "`entry` is the only field that may quote the post",
+                       '`fact` is "none"', "30 days", "`reading`",
+                       "`bid`, `cost` and `minutes_after_post` are JSON numbers",
+                       "Do not call `style next` here"):
+            self.assertIn(needle, body, needle)
+
+    def test_writing_flow_is_wired_in_order(self):
+        for name, site in (("kiss-writing", "upwork"), ("ojp", "ojp")):
+            body = text(name)
+            steps = body.split("\n## Writing the openings\n")[1].split("\n## ")[0]
+            order = ("ujf judge record", "ujf hooks list", "ujf style next --site %s --job" % site,
+                     "ujf measure", "ujf hooks add", "ujf draft")
+            places = [steps.index(n) for n in order]
+            self.assertEqual(places, sorted(places), name)
+            whole = flat(name)
+            for needle in ("2 or 3 openings", "grabber", "the signal", "why it fits",
+                           "An opening with no grabber is never shown", "once per job",
+                           "`job_pk`, `gist`, `preview`, `stands_on`, `verdict`, `reason`, `style`",
+                           "`final_preview`", "`application_id`", "every opening you showed",
+                           "in their own words", "may be \"\"", "judgements about those posts, not rules",
+                           "`style_reason`", "`over_reason`", "`echoes`", "`answers`",
+                           "`code_word`", "judge the job again with `call` `skip`",
+                           "`ujf event --app <id> --stage dead --source user`",
+                           "withdrawn after it was sent still counts",
+                           "leave out HIRE ME and any claim that the user is the one they are looking for",
+                           "Never pick the style yourself",
+                           "tell them its style slot stays taken until",
+                           "5. **Record.** After they answer, run `python3 -m ujf hooks add "
+                           "--json-file <file>` for every opening you showed, picked and rejected."):
+                self.assertIn(needle, whole, "%s: %s" % (name, needle))
+            for gone in ("four", "shapes", "on by default", "signature moves"):
+                self.assertNotIn(gone, whole.replace("four steps", ""), "%s: %s" % (name, gone))
+        self.assertIn('"attitude"', flat("kiss-writing"))
+        self.assertIn('"answer-first"', flat("kiss-writing"))
+        self.assertIn("sent and replied only", flat("ojp"))
+
+    def test_every_draft_call_names_the_new_keys(self):
+        for name in ("kiss-writing", "ojp", "sending"):
+            calls = [l for l in text(name).splitlines()
+                     if "python3 -m ujf draft --json-file" in l]
+            self.assertTrue(calls, name)
+            for l in calls:
+                for key in ("job_pk", "subject", "text", "grabber", "style"):
+                    self.assertIn('"%s"' % key, l, "%s: %s" % (name, key))
+                self.assertNotIn("with exactly", l, name)
+            if name != "sending":
+                for l in calls:
+                    for needle in ("the whole cover letter exactly as it will be sent",
+                                   "screening answers", "measured but not saved", "`over_reason`"):
+                        self.assertIn(needle, l, "%s: %s" % (name, needle))
+                    self.assertNotIn("opening block", l, name)
+            self.assertNotIn("hook_choices", text(name), name)
+
     def test_conversations_and_ojp_facts(self):
         self.assertIn("2 to 3 days", flat("conversations"))
         self.assertIn("list_rooms", flat("conversations"))
         body = flat("ojp")
-        for needle in ("rules/ojp-apply.md", "connected", "paste", "ap_policy", "skill_ids",
+        for needle in ("rules/ojp-apply.md", "rules/kiss-upwork.md", "connected", "paste", "ap_policy", "skill_ids",
                        "bookmark_job", "confirm:true", "PARTIAL_SEND"):
             self.assertIn(needle, body, needle)
 
@@ -188,6 +259,67 @@ class SkillsTest(unittest.TestCase):
     def test_no_em_dash_and_no_always_allow_advice(self):
         for name in NAMES:
             self.assertNotIn("\u2014", text(name), name)
+
+
+
+
+class T51SentTest(unittest.TestCase):
+    def test_every_confirmed_send_runs_ujf_sent_with_the_site_ref(self):
+        body = flat("sending")
+        for needle in ("python3 -m ujf sent --app <application_id> --site-ref <proposal id or thread hash>",
+                       "whether or not the hooks ran",
+                       "`list_freelancer_proposals` action `get`", "proposal id",
+                       "`apply_to_job` result is verified", "thread hash"):
+            self.assertIn(needle, body, needle)
+        ojp = flat("ojp")
+        self.assertIn("python3 -m ujf sent --app <id> --site-ref <thread hash>", ojp)
+
+    def test_t50_nits_unknown_row_and_retired_draft(self):
+        body = flat("sending")
+        self.assertIn("`ujf sent` refuses an unknown row", body)
+        self.assertIn("readback --app <id> --found true", body)
+        self.assertIn("an older, retired draft", body)
+        self.assertIn("re-draft that exact text first", body)
+
+    def test_plugin_version_is_bumped_past_0_1_1(self):
+        import json
+        version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["version"]
+        self.assertGreater(tuple(int(x) for x in version.split(".")), (0, 1, 1))
+
+
+class T51HookedFlowTest(unittest.TestCase):
+    """The skill's own `ujf sent` line, run after the hook already marked the row sent."""
+
+    def test_the_skill_line_stores_the_ref_on_a_hooked_send(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ujf_test_cli", Path(__file__).with_name("test_cli.py"))
+        test_cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(test_cli)   # by path: a third-party `tests` package may shadow ours
+        from ujf import ledger
+        line = re.search(r"python3 -m ujf sent (--app <[^>]+> --site-ref <[^>]+>)", flat("sending")).group(1)
+        flags = re.findall(r"(--[a-z-]+) <", line)
+        self.assertEqual(flags, ["--app", "--site-ref"])
+        for skill in ("sending", "ojp"):
+            lines = re.findall(r"python3 -m ujf sent ((?:--[a-z-]+ <[^>]+> ?)+)", flat(skill))
+            self.assertTrue(lines, skill)
+            for found in lines:   # every copy of the line, not only the first
+                self.assertEqual(re.findall(r"(--[a-z-]+) <", found), flags, (skill, found))
+        for skill in ("sending", "ojp"):
+            self.assertNotIn("hooks ran, skip", flat(skill))
+
+        class Flow(test_cli.LedgerCommandsTest):
+            def runTest(inner):
+                app = inner.draft(inner.job("~demo1"))
+                conn = inner.db()
+                ledger.mark_approved(conn, app)
+                ledger.on_send_result(conn, app, True)      # the PostToolUse hook
+                out = inner.run_cli("sent", flags[0], app, flags[1], "proposal-1")
+                inner.assertEqual(out["state"], "sent")
+                inner.assertEqual([tuple(r) for r in inner.db().execute("SELECT site_ref FROM applications")],
+                                  [("proposal-1",)])
+        result = unittest.TestResult()
+        Flow().run(result)
+        self.assertEqual(result.failures + result.errors, [], result.failures + result.errors)
 
 
 if __name__ == "__main__":

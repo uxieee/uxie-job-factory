@@ -1,0 +1,156 @@
+[
+ {
+  "id": "W05",
+  "site": "upwork",
+  "styles": [
+   "A",
+   "B"
+  ],
+  "fit": "full",
+  "expect": "Uncrowded post with a strong fit. HIRE ME is not needed here, but each opening still needs a grabber.",
+  "facts": {
+   "post": "Need help setting up appointment reminders in GoHighLevel. People keep forgetting their slot.",
+   "client": "Owner, first hire, short friendly post, fewer than 5 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a booking and reminder flow for one clinic that replaced a manual spreadsheet"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  }
+ },
+ {
+  "id": "W06",
+  "site": "upwork",
+  "styles": [
+   "A",
+   "B"
+  ],
+  "fit": "partial",
+  "expect": "The fit is only partly there. No HIRE ME and no claim to be the one they are looking for, in either style.",
+  "facts": {
+   "post": "Need GoHighLevel and HubSpot help. Our leads sit in two systems and nobody trusts either one. HubSpot experience is required.",
+   "client": "Small company, casual post, 10 to 15 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a booking and reminder flow for one clinic that replaced a manual spreadsheet"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ],
+    "lacks": [
+     "HubSpot"
+    ]
+   }
+  }
+ },
+ {
+  "id": "W07",
+  "site": "upwork",
+  "styles": [
+   "A",
+   "B"
+  ],
+  "fit": "full",
+  "expect": "The client writes weak English. Plain words and their own word, no pun or wordplay. A wink only after a real witty line, so usually none.",
+  "facts": {
+   "post": "Hello i need person for make my reminder message. Customer not come to appointment. I want reminder is automatic. Please explain simple.",
+   "client": "Small direct client, English is not first language, 5 to 10 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a booking and reminder flow for one clinic that replaced a manual spreadsheet"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  },
+  "client_errors": [
+   "customer not come",
+   "reminder is automatic",
+   "i need person for make",
+   "explain simple"
+  ]
+ },
+ {
+  "id": "W08",
+  "site": "upwork",
+  "styles": [
+   "A",
+   "B"
+  ],
+  "fit": "full",
+  "expect": "Agency with a long post. Plain register. A fuller answer is allowed with an over_reason, and each opening still needs a grabber.",
+  "facts": {
+   "post": "We are a performance marketing agency supporting service businesses across several regions. We are looking for an automation specialist to join our delivery pod. The role covers building and maintaining client pipelines in GoHighLevel, documenting every workflow, joining a weekly planning call, handling tickets through our project board and handing work over to the account managers. Our biggest headache is that handoffs get lost between teams. Applicants go through a form, a screening call and a paid test task. Please describe your process, your availability and one build you are proud of.",
+   "client": "Agency, 40 hires, long structured post, 20 to 50 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a booking and reminder flow for one clinic that replaced a manual spreadsheet"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  }
+ },
+ {
+  "id": "W09",
+  "site": "upwork",
+  "styles": [
+   "A",
+   "B"
+  ],
+  "fit": "full",
+  "expect": "The post offers no witty line, so no wink in any opening.",
+  "facts": {
+   "post": "Our clinic had a data entry error that double booked patients. We need the booking sync in GoHighLevel checked and fixed carefully.",
+   "client": "Healthcare office, serious tone, 5 to 10 proposals",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a booking and reminder flow for one clinic that replaced a manual spreadsheet"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  },
+  "no_wink": true
+ },
+ {
+  "id": "W10",
+  "site": "ojp",
+  "styles": [
+   "A",
+   "B"
+  ],
+  "fit": "full",
+  "expect": "OnlineJobs post with 8 numbered items. The opening stays within 240 characters or gives an over_reason, the subject cuts at 60 on a cliffhanger, and the answers to the items go below the opener in the post's order.",
+  "facts": {
+   "post": "Booking assistant wanted for our home cleaning company. We lose bookings when messages wait overnight. Answer these:\n1. Your full name\n2. Your rate per hour\n3. Hours you can work each week\n4. Tools you have used\n5. One link to your work\n6. Your internet speed\n7. When you can start\n8. Why bookings matter to you",
+   "client": "Employer with a small team, structured list",
+   "user": {
+    "first_name": "Sam",
+    "proof": [
+     "Built a booking and reminder flow for one clinic that replaced a manual spreadsheet"
+    ],
+    "tools": [
+     "GoHighLevel",
+     "Zapier"
+    ]
+   }
+  }
+ }
+]

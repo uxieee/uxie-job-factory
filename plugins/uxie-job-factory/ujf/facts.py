@@ -160,7 +160,8 @@ def _lines(job: dict, user: dict, score: Optional[int], known: int) -> list:
             tier, _show(job.get("interviewing")), _show(job.get("invites_sent"))),
         "Cost: %s. Weekly Connects budget: %s." % (
             _show(job.get("connects_cost"), suffix=" Connects"),
-            _show(user.get("connects_budget_week"))),
+            "no cap" if user.get("connects_budget_week") is None
+            else _show(user.get("connects_budget_week"))),
         "Client budget: %s to %s. Your floor: %s. Your rate: %s.%s" % (
             _show(job.get("budget_min"), "$"), _show(job.get("budget_max"), "$"),
             _show(user.get("rate_floor"), "$"), _show(user.get("rate"), "$"),
@@ -197,13 +198,43 @@ def _strict_number(name: str, value: Any) -> Optional[float]:
     return value
 
 
+# What judging notes about a post before any prose. "entry" is the client's own words, quoted,
+# so retention removes it after 30 days. "why" (why they care) is in our words and stays.
+_READING_KEYS = ("client", "sees_first", "entry", "crowd", "fact", "register")
+_READING_OPTIONAL = ("why",)
+
+
+def _reading_json(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("reading must be an object")
+    missing = [k for k in _READING_KEYS if k not in value]
+    if missing:
+        raise ValueError("reading is missing: %s" % ", ".join(missing))
+    unknown = sorted(k for k in value if k not in _READING_KEYS + _READING_OPTIONAL)
+    if unknown:
+        raise ValueError("reading has unknown keys: %s" % ", ".join(unknown))
+    blank = sorted(k for k, v in value.items() if not isinstance(v, str) or not v.strip())
+    if blank:
+        raise ValueError("reading needs text for: %s" % ", ".join(blank))
+    return json.dumps(value)
+
+
+def reading(conn: sqlite3.Connection, job_pk: int) -> Optional[dict]:
+    """The stored reading of a job. Its entry is None once the quote has aged out."""
+    row = conn.execute("SELECT reading FROM jobs WHERE id = ?", (job_pk,)).fetchone()
+    return json.loads(row[0]) if row and row[0] else None
+
+
 def record(conn: sqlite3.Connection, site: str, job_id: str, link: Optional[str], label: str,
            call: str, reasons: Union[str, list, None], sheet: Optional[dict], bid: Optional[float],
            cost: Optional[int], cost_unit: Optional[str], minutes_after_post: Optional[int],
-           upwork_title: Optional[str] = None, upwork_posted_at: Optional[str] = None) -> int:
+           upwork_title: Optional[str] = None, upwork_posted_at: Optional[str] = None,
+           reading: Optional[dict] = None) -> int:
     """Insert or update the job (site, job_id). Returns jobs.id.
 
-    Missing link, bid, cost and minutes keep the stored values. The two raw Upwork fields are
+    Missing link, bid, cost, minutes and reading keep the stored values. The two raw Upwork fields are
     replaced together, so raw_saved_at is never newer than a value it covers.
     """
     if isinstance(reasons, (list, tuple)):
@@ -217,6 +248,7 @@ def record(conn: sqlite3.Connection, site: str, job_id: str, link: Optional[str]
     bid = _strict_number("bid", bid)
     cost = _strict_number("cost", cost)
     minutes_after_post = _strict_number("minutes_after_post", minutes_after_post)
+    noted = _reading_json(reading)
     with conn:
         conn.execute(
             "INSERT INTO jobs (site, job_id) SELECT ?, ? WHERE NOT EXISTS "
@@ -233,5 +265,9 @@ def record(conn: sqlite3.Connection, site: str, job_id: str, link: Optional[str]
             conn.execute(
                 "UPDATE jobs SET upwork_title = ?, upwork_posted_at = ?, raw_saved_at = ? "
                 "WHERE site = ? AND job_id = ?", (upwork_title, upwork_posted_at, now, site, job_id))
+        if noted is not None:
+            conn.execute(
+                "UPDATE jobs SET reading = ?, reading_saved_at = ? "
+                "WHERE site = ? AND job_id = ?", (noted, now, site, job_id))
         return conn.execute(
             "SELECT id FROM jobs WHERE site = ? AND job_id = ?", (site, job_id)).fetchone()["id"]
