@@ -42,7 +42,7 @@ Upwork tools take `{action, org_uid, params}`.
 
 1. **Saved jobs.** `find_saved_jobs`. Re-read only those whose activity may have moved, then judge again: submit now, keep waiting, or drop. A dropped job goes in the end-of-run batch to be unsaved.
 2. **Invites.** `list_freelancer_proposals` action `invitations`. Judge each like any job. Keep each `invitation_uid` from this list (not from `list_offers`): accepting needs it. An accept item is not linked to its draft.
-3. **New search.** Take the next `terms_per_run` terms from `search_terms`. For each, `find_jobs` action `search` with `title` first (job title only, 1 to 3 words), then `query` as a separate fallback call, since the two cannot be combined. Use `sort` recency; `search` cannot filter by date. Add one `smart_search` page with `mode` most_recent. Rows with `applied` true are dropped. Use `include_full_details` when collecting words.
+3. **New search.** Take the next `terms_per_run` terms from `search_terms`. For each, `find_jobs` action `search` with `title` first (job title only, 1 to 3 words), then `query` as a separate fallback call, since the two cannot be combined. Use `sort` recency; `search` cannot filter by date. Add one `smart_search` page with `mode` most_recent, never best_match in its place. Read the current UTC time once (`date -u`) and work out each row's age in minutes from its `published_date`; pass it as `posted_minutes_ago` to the sheet. Rows with `applied` true are dropped. Use `include_full_details` when collecting words.
 4. **Open.** Run `find_jobs` action `get` only for rows that pass a first cut, at most `opens_per_run`, spaced out. If it reports `JOB_BROWSE_COOLDOWN`, stop opening and work from the search rows.
 
 ## For each job
@@ -51,7 +51,7 @@ Upwork tools take `{action, org_uid, params}`.
 2. Check the hard stops. Run `judge sheet` and show its lines.
 3. Upwork's tools do not show when the client last viewed the job. For a shortlisted job, ask the user to read "last viewed" and "interviewing" off the job page. If they cannot, say you are using proxies.
 4. A missing must-have goes to the truth check: ask which part the user covers.
-5. Give one of the six outcomes with reasons, and a bid inside the client's range when it is submit now. The helper score only sorts.
+5. Give one of the six outcomes with reasons, and a bid inside the client's range when it is submit now. The helper score never rejects. The age group and newest-first set the order.
 6. Run `judge record`. Add the `reading` for every job that may get a draft (`submit_now`, `wait` or `park`), while the post is in front of you. `skip` and `scam` need none. Do not call `style next` here: it belongs to writing.
 7. Then act on the call. Make no `save_job` call yet; they all wait for the batch:
    - `wait` or `park`: note it for the batch.
@@ -77,4 +77,4 @@ For a single job, the batch comes after that job.
 
 - Truth check: stop and ask before drafting.
 - A number the rules call unknown: ask the user.
-- After the results: show each job's call and reasons, and wait for the user to pick which ones to draft or send. Sending goes through the `sending` skill, one numbered item at a time.
+- After the results: show each job's call and reasons, grouped by age as the `/check-jobs` command says ("Posted under an hour" first, then "Good, but over an hour old"), and wait for the user to pick which ones to draft or send. Sending goes through the `sending` skill, one numbered item at a time.

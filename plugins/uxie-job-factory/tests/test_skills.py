@@ -87,6 +87,12 @@ class SkillsTest(unittest.TestCase):
                        "use_for_wording", "submit_now", "terms_per_run", "opens_per_run"):
             self.assertIn(needle, body, needle)
 
+    def test_judging_reads_age_from_the_search_rows(self):
+        body = flat("job-judging")
+        for needle in ("published_date", "posted_minutes_ago",
+                       "never best_match", "Posted under an hour"):
+            self.assertIn(needle, body, needle)
+
     def test_judging_makes_no_save_job_call_before_the_end(self):
         body = text("job-judging")
         before, batch = body.split("\n## The end-of-run batch\n")
@@ -332,5 +338,5 @@ class T54VersionTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         v = {json.loads((root / "plugins" / p / ".claude-plugin" / "plugin.json").read_text())["version"]
              for p in ("uxie-job-factory", "uxie-job-factory-ojp")}
-        self.assertEqual(v, {"0.2.1"})
-        self.assertIn("**Status:** version 0.2.1,", (root / "README.md").read_text())
+        self.assertEqual(v, {"0.2.2"})
+        self.assertIn("**Status:** version 0.2.2,", (root / "README.md").read_text())

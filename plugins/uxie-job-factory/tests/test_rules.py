@@ -170,6 +170,12 @@ class RulesTest(unittest.TestCase):
         for needle in ("one line of fit and the close", "Never claim that tool"):
             self.assertIn(needle, kiss)
 
+    def test_freshness_orders_but_never_rejects(self):
+        judging = (PLUGIN / "rules" / "judging-upwork.md").read_text(encoding="utf-8")
+        for needle in ("60 minutes", "Posted under an hour", "Good, but over an hour old",
+                       "never rejects a job", "higher helper score", "best-match feed never stands in"):
+            self.assertIn(needle, judging, needle)
+
     def test_partial_fit_drops_the_claim(self):
         text = (RULES / "kiss-upwork.md").read_text(encoding="utf-8")
         shared = text.split("\n## Rules both styles share\n")[1].split("\n## ")[0]

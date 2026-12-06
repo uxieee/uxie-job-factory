@@ -4,7 +4,7 @@ A Claude Code plugin for Filipino freelancers, or anyone else, looking for work 
 
 There is no affiliation with Upwork or OnlineJobs.ph. Neither company made, reviewed or endorsed this plugin.
 
-**Status:** version 0.2.1, in live use on real Upwork and OnlineJobs.ph accounts since November 2026. Expect rough edges.
+**Status:** version 0.2.2, in live use on real Upwork and OnlineJobs.ph accounts since November 2026. Expect rough edges.
 
 ## Read this first: the terms risk
 

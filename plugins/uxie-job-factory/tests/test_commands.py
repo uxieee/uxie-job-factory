@@ -91,6 +91,14 @@ class CommandsTest(unittest.TestCase):
                        "one batch at the end", "$ARGUMENTS", "send N"):
             self.assertIn(needle, body, needle)
 
+    def test_check_jobs_groups_upwork_results_by_age(self):
+        body = flat("check-jobs")
+        for needle in ("Posted under an hour", "Good, but over an hour old", "published_date",
+                       "newest first", "never changes a job's call", "never best_match",
+                       "OnlineJobs results keep their usual order", "age unknown", "2 d"):
+            self.assertIn(needle, body, needle)
+        self.assertLess(body.index("Posted under an hour"), body.index("Good, but over an hour old"))
+
     def test_check_jobs_takes_one_reply_for_the_run(self):
         body = flat("check-jobs")
         for needle in ("2 or 3 openings", "One reply covers the whole run", "nothing is sent",

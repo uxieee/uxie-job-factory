@@ -42,7 +42,7 @@ Every bullet ends with a tag. A Molongski tag points to a record in `reference/P
 - So a small commitment can outweigh those warnings when the user can do the work. "Mostly does not hire" means a record of posting jobs and rarely hiring. A 0% rate on a client with little history is a warning, not a skip. [ours]
 - **Use for wording:** wordy, low-pay posts are mined for overview, title and interview lines. [Molongski: 26UlsLafnwY-supp-M004]
 - **Scam:** the patterns in `scams.md`. Low pay alone is never a scam. [ours]
-- A low helper score can still be "submit now" when the reason is stated. The score sorts, it never rejects. [ours]
+- A low helper score can still be "submit now" when the reason is stated. The score never rejects. The age group and newest-first set the order. [ours]
 - Proposal count does not decide alone. He has seen people picked at 20 to 50, and in those submits the client had viewed minutes earlier and the fit was good. [Molongski: Y-vcEH_zbS0-M018, 26UlsLafnwY-M003]
 - How many red flags are enough, when quiet becomes dead, and any hire-rate or age cutoff are unknown. Ask the user instead of inventing a number. [Molongski: BHtHT41e3vI-M040]
 
@@ -92,3 +92,7 @@ Every bullet ends with a tag. A Molongski tag points to a record in `reference/P
 - Learning is not applying: to apply, work from the newest posts. [Molongski: dXfoJt76Qjs-M050]
 - The 30 plus term list is ordered roles, then tasks, then tools. Only list tools the user has really used. [Molongski: gS_77NmeQ5o-M023, BHtHT41e3vI-M005]
 - Test every term. A term with no results is dropped. [Molongski: BHtHT41e3vI-M030]
+- Freshness sets the order of Upwork results. The user's own line is 60 minutes: show "Posted under an hour" first, then "Good, but over an hour old", newest first in each group, with each job's age. It is a display line, not a cutoff. [ours]
+- A job's age group orders and groups the results. It never rejects a job and never changes its call. [ours]
+- A fresh job that fits is shown before an older job with a higher helper score. [ours]
+- Every run reads the newest posts: the recency title searches and the most_recent page. The best-match feed never stands in for them, because it can show the same posts for hours. [ours]
