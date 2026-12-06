@@ -5,10 +5,13 @@ Greps every text file under the repo root (skipping .git, node_modules, docs and
 the identifiers file itself) for each non-empty line of tests/identifiers.txt.
 That file is local and gitignored, so no identifier is ever written in the
 repo, this script included. Without it the scan has nothing to look for: it
-says so and exits 0. Exit 1 on any hit. Stdlib only.
+says "NOT CHECKED" and exits 0, so public CI (which has no list) still passes.
+Pass --require-list where a real scan is expected: it then exits 2 with no
+list. Exit 1 on any hit. Stdlib only.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import sys
@@ -53,12 +56,21 @@ def scan(root: str = ROOT, patterns=None):
     return hits
 
 
-def main() -> int:
-    patterns = load_patterns()
+def main(argv=None, root: str = ROOT) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--require-list", action="store_true",
+                        help="exit 2 when tests/identifiers.txt is missing or empty, "
+                             "instead of passing without a scan")
+    args = parser.parse_args(argv)
+    patterns = load_patterns(root)
     if not patterns:
-        print("no tests/identifiers.txt list here, so nothing was checked")
+        print("NOT CHECKED: there is no tests/identifiers.txt list here (or it is empty), "
+              "so no file was scanned. This is not a clean result.")
+        if args.require_list:
+            print("--require-list was given, so this counts as a failure.")
+            return 2
         return 0
-    hits = scan(patterns=patterns)
+    hits = scan(root, patterns)
     for rel, n, pat in hits:
         print("%s:%d matches %s" % (rel, n, pat))
     if hits:

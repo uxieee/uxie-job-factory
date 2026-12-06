@@ -50,8 +50,8 @@ class DbTest(unittest.TestCase):
         self.assertEqual(names, TABLES)
 
     def test_user_version_is_current(self):
-        self.assertEqual(db.SCHEMA_VERSION, 6)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0], 6)
+        self.assertEqual(db.SCHEMA_VERSION, 7)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0], 7)
 
     def test_a_version_1_database_is_upgraded_and_keeps_its_rows(self):
         old = Path(self.tmp) / "old.sqlite"
@@ -65,7 +65,7 @@ class DbTest(unittest.TestCase):
         for _ in range(2):  # a second connect changes nothing
             conn = db.connect(old)
             self.addCleanup(conn.close)
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 7)
             row = conn.execute("SELECT label, reading, reading_saved_at FROM jobs").fetchone()
             self.assertEqual(tuple(row), ("kept", None, None))
         columns = lambda c: [r[1] for r in c.execute("PRAGMA table_info(jobs)")]
@@ -87,7 +87,7 @@ class DbTest(unittest.TestCase):
         for _ in range(2):
             conn = db.connect(old)
             self.addCleanup(conn.close)
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 7)
             rows = lambda sql: [tuple(r) for r in conn.execute(sql)]
             self.assertEqual(rows("SELECT * FROM settings"), [("rate", "25", "t1")])
             self.assertEqual(rows("SELECT * FROM settings_history"),
@@ -112,7 +112,7 @@ class DbTest(unittest.TestCase):
         for _ in range(2):
             conn = db.connect(old)
             self.addCleanup(conn.close)
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 7)
             rows = lambda sql: [tuple(r) for r in conn.execute(sql)]
             self.assertEqual(rows("SELECT * FROM settings"), [("rate", "25", "t1")])
             self.assertEqual(rows("SELECT state, code_word FROM applications"), [("sent", "kiwi")])
@@ -149,7 +149,7 @@ class DbTest(unittest.TestCase):
         for _ in range(2):
             conn = db.connect(old)
             self.addCleanup(conn.close)
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 7)
             rows = lambda sql: [tuple(r) for r in conn.execute(sql)]
             self.assertEqual(rows("SELECT * FROM settings"), [("rate", "25", "t1")])
             self.assertEqual(rows("SELECT style FROM jobs"), [(None,)])
@@ -244,7 +244,7 @@ class DbTest(unittest.TestCase):
                     "minutes_after_post saved_state upwork_title upwork_posted_at raw_saved_at judged_at "
                     "reading reading_saved_at style",
             "applications": "id job_pk state subject text_sent notes follow_up earned contract_id "
-                            "approved_at sent_at checks code_word style site_ref",
+                            "approved_at sent_at checks code_word style site_ref sent_by made_job",
             "events": "id application_id stage source at",
             "actions": "id tool action preview_id content_hash label application_id status created_at "
                        "approved_at used_at result_ok result_text",
@@ -297,13 +297,62 @@ class DbTest(unittest.TestCase):
         for _ in range(2):
             conn = db.connect(old)
             self.addCleanup(conn.close)
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 7)
             rows = lambda sql: [tuple(r) for r in conn.execute(sql)]
             self.assertEqual(rows("SELECT * FROM settings"), [("rate", "25", "t1")])
             self.assertEqual(rows("SELECT state, style, site_ref FROM applications"),
                              [("sent", "B", None)])
         columns = lambda c: [r[1] for r in c.execute("PRAGMA table_info(applications)")]
         self.assertEqual(columns(conn), columns(self.conn))
+
+    def test_a_version_6_database_gains_sent_by_and_keeps_its_rows(self):
+        old = Path(self.tmp) / "v6.sqlite"
+        raw = sqlite3.connect(str(old))
+        for stmt in (db._DDL_V1 + db._DDL_V2 + db._DDL_V3 + db._DDL_V4 + db._DDL_V5
+                     + db._DDL_V6).split(";"):
+            raw.execute(stmt)
+        raw.execute("INSERT INTO settings VALUES ('rate', '25', 't1')")
+        raw.execute("INSERT INTO jobs (id, site, job_id, style) VALUES (1, 'upwork', 'u', 'A')")
+        raw.execute("INSERT INTO applications (job_pk, state, style, site_ref) "
+                    "VALUES (1, 'sent', 'A', 'p-1')")
+        raw.execute("PRAGMA user_version = 6")
+        raw.commit()
+        raw.close()
+        for _ in range(2):
+            conn = db.connect(old)
+            self.addCleanup(conn.close)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 7)
+            rows = lambda sql: [tuple(r) for r in conn.execute(sql)]
+            self.assertEqual(rows("SELECT * FROM settings"), [("rate", "25", "t1")])
+            # A send the plugin made has no sent_by.
+            self.assertEqual(rows("SELECT state, style, site_ref, sent_by, made_job "
+                                  "FROM applications"), [("sent", "A", "p-1", None, None)])
+        columns = lambda c: [r[1] for r in c.execute("PRAGMA table_info(applications)")]
+        self.assertEqual(columns(conn), columns(self.conn))
+
+    def test_a_failed_upgrade_is_rolled_back_whole(self):
+        old = Path(self.tmp) / "v6-broken.sqlite"
+        raw = sqlite3.connect(str(old))
+        for stmt in (db._DDL_V1 + db._DDL_V2 + db._DDL_V3 + db._DDL_V4 + db._DDL_V5
+                     + db._DDL_V6).split(";"):
+            raw.execute(stmt)
+        # The second column of version 7 is already there, so that statement fails.
+        raw.execute("ALTER TABLE applications ADD COLUMN made_job INTEGER")
+        raw.execute("INSERT INTO jobs (id, site, job_id) VALUES (1, 'upwork', 'u')")
+        raw.execute("INSERT INTO applications (job_pk, state) VALUES (1, 'sent')")
+        raw.execute("PRAGMA user_version = 6")
+        raw.commit()
+        raw.close()
+        self.assertEqual(len([s for s in db._DDL_V7.split(";") if s.strip()]), 2)
+        with self.assertRaises(sqlite3.OperationalError):
+            db.connect(old)
+        raw = sqlite3.connect(str(old))
+        self.addCleanup(raw.close)
+        # Nothing of version 7 stayed behind: the first column is gone again.
+        self.assertEqual(raw.execute("PRAGMA user_version").fetchone()[0], 6)
+        columns = [r[1] for r in raw.execute("PRAGMA table_info(applications)")]
+        self.assertNotIn("sent_by", columns)
+        self.assertEqual(raw.execute("SELECT state FROM applications").fetchall(), [("sent",)])
 
 
 if __name__ == "__main__":

@@ -38,6 +38,9 @@ DEFAULTS = {
     "freelancer_plus_reminder_at": None,
     "first_name": None,
     "phase_two_since": None,          # the date the user said a client rated them 4.5 or more
+    # The user's own plain-language lines ("Under 10 proposals"). They only order results:
+    # no code reads them, and nothing here rejects a job or narrows a search.
+    "job_filters": [],
 }
 
 EDITABLE_FROM_PAGE = frozenset({
@@ -77,6 +80,10 @@ def set(conn: sqlite3.Connection, key: str, value: Any) -> None:  # noqa: A001
         raise KeyError(key)
     if key == "phase_two_since" and not (value is None or _is_date(value)):
         raise ValueError("phase_two_since must be a date like 2026-11-27, or null")
+    if key == "job_filters" and not (isinstance(value, list) and all(
+            isinstance(line, str) and line.strip() for line in value)):
+        raise ValueError("job_filters must be a list of the user's own lines, such as "
+                         "[\"Under 10 proposals\"]; an empty list means no lines")
     new = json.dumps(value)
     now = _now()
     with conn:

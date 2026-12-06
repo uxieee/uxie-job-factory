@@ -21,12 +21,26 @@ Every bullet ends with a tag. A Molongski tag points to a record in `reference/P
 - Nothing else rejects a job. Verified payment, hire count, a $0 spend history, a proposal count, JSS, Rising Talent and region are never hard gates. [ours]
 - Red marks on preferred qualifications are not an automatic no. Ask what you could say to get noticed. A bland profile with red marks has no chance. [Molongski: 26UlsLafnwY-M015]
 - Unmet preferred qualifications never block on their own. [ours]
+- Preferred qualifications are read with `find_jobs` action `get` before a job is shown as worth sending. [ours]
+- Each unmet preferred qualification is listed beside the job. It is still never an automatic no. [ours]
+- If the `opens_per_run` cap or `JOB_BROWSE_COOLDOWN` stopped the read, the job says "qualifications not read". Only the label changes. The job keeps the call it earned from what was read, and its normal place in the order. [ours]
+- A tool limit never changes a call and never causes a save on Upwork. A fresh post is not left for later because of one. [ours]
+- An unopened job that passes every filter line sits with the passing jobs, with the label. [ours]
+- Tell the user to open the job page, or that the next run opens it early. Its job id is noted locally so that it does. [ours]
+- That note is kept short. An entry is dropped once the job is read, closed, applied to or judged again, or after 2 days, and the list holds at most `opens_per_run` jobs. [ours]
 - New and unverified is a warning, not a verdict. [Molongski: dXfoJt76Qjs-M052]
 
 ## Truth check
 
 - A must-have the user lacks goes to the truth check: the user says which part they cover and the letter says so honestly, or they skip. [ours]
 - A must-have the user only partly has is worded as partly. Never write a skill or tool the user said they lack. [ours]
+- Standing answers are what the user settled once at setup: the first year in their main tool, tools they can do with no client example yet, whether they take full-time work, whether they record a video when a post asks for one, and whether their rate is negotiable. They are saved in the worksheet as `standing_answers`. [ours]
+- Read the standing answers before asking. A standing answer settles a must-have without asking again. [ours]
+- When the standing answers say the user can do a tool or kind of work, a post's requirement for it is marked "have". The fit is full and HIRE ME is allowed, with or without a proof point for that requirement. [ours]
+- A standing answer allows "I can do" wording. "I built this for a client" still needs a proof point: the letter never tells a specific client story that is not in the proof list. [ours]
+- A question that asks for a past example gets a real one, or an honest "I can do this" answer. It never gets an invented build. [ours]
+- On a fit that rests on a standing answer, the letter says "I can". It never uses wording that implies the work was done for a client. [ours]
+- Anything the standing answers do not cover is still asked. [ours]
 
 ## The call: one of six outcomes, with reasons
 
@@ -42,7 +56,7 @@ Every bullet ends with a tag. A Molongski tag points to a record in `reference/P
 - So a small commitment can outweigh those warnings when the user can do the work. "Mostly does not hire" means a record of posting jobs and rarely hiring. A 0% rate on a client with little history is a warning, not a skip. [ours]
 - **Use for wording:** wordy, low-pay posts are mined for overview, title and interview lines. [Molongski: 26UlsLafnwY-supp-M004]
 - **Scam:** the patterns in `scams.md`. Low pay alone is never a scam. [ours]
-- A low helper score can still be "submit now" when the reason is stated. The score never rejects. The age group and newest-first set the order. [ours]
+- A low helper score can still be "submit now" when the reason is stated. The score never rejects. The age group, then the user's filter lines, then newest-first set the order. [ours]
 - Proposal count does not decide alone. He has seen people picked at 20 to 50, and in those submits the client had viewed minutes earlier and the fit was good. [Molongski: Y-vcEH_zbS0-M018, 26UlsLafnwY-M003]
 - How many red flags are enough, when quiet becomes dead, and any hire-rate or age cutoff are unknown. Ask the user instead of inventing a number. [Molongski: BHtHT41e3vI-M040]
 
@@ -89,6 +103,7 @@ Every bullet ends with a tag. A Molongski tag points to a record in `reference/P
 
 - Search by task as well as role name, and include the wrong role names clients use, because untrained direct clients mislabel posts. [Molongski: dXfoJt76Qjs-M057, gS_77NmeQ5o-M020]
 - Open only jobs that pass a first cut and space the opens out. Cap opens per run. [ours]
+- Within the `opens_per_run` cap the order of opens is: jobs posted under an hour that pass the filter lines, then jobs noted as "qualifications not read" that are still under a day old, then the rest. That way the cap rarely leaves a fresh fit unread. This only sets which jobs are opened first. It never narrows a search. [ours]
 - Learning is not applying: to apply, work from the newest posts. [Molongski: dXfoJt76Qjs-M050]
 - The 30 plus term list is ordered roles, then tasks, then tools. Only list tools the user has really used. [Molongski: gS_77NmeQ5o-M023, BHtHT41e3vI-M005]
 - Test every term. A term with no results is dropped. [Molongski: BHtHT41e3vI-M030]
@@ -96,3 +111,13 @@ Every bullet ends with a tag. A Molongski tag points to a record in `reference/P
 - A job's age group orders and groups the results. It never rejects a job and never changes its call. [ours]
 - A fresh job that fits is shown before an older job with a higher helper score. [ours]
 - Every run reads the newest posts: the recency title searches and the most_recent page. The best-match feed never stands in for them, because it can show the same posts for hours. [ours]
+
+## The user's filter lines
+
+- The user can give their own filter lines in plain words, such as "Under 10 proposals", "Client has hired before", "Fixed price $200 to $600" or "No developer roles". They are saved as `job_filters`. [ours]
+- These lines and their numbers are the user's own, not Molongski's. He gave no thresholds, so the plugin adds none and never fills in a line the user did not give. [ours]
+- Filter lines only order the results. They never reject a job, never change its call, and never narrow, skip or shorten a search. [ours]
+- The order is the age group first. Inside each age group, jobs that pass every filter line come before jobs that miss any. Then newest first. [ours]
+- Each job shows which lines it misses. [ours]
+- A line that cannot be checked for a job, because the tools did not return that value, is shown as "unknown". It is never counted as a miss, so a job with unknown lines and no misses sorts with the jobs that pass. [ours]
+- With no filter lines saved, nothing changes. [ours]

@@ -230,6 +230,30 @@ class HookScriptTest(unittest.TestCase):
         self.assertIn("Approved item %d: message to room r1." % n, out["additionalContext"])
         self.assertEqual(self.status(), "approved")
 
+    def test_the_hook_upgrades_a_version_6_database_and_still_approves(self):
+        import sqlite3
+        self.home.mkdir(parents=True)
+        location = self.home / "ujf.sqlite"
+        raw = sqlite3.connect(str(location))
+        raw.row_factory = sqlite3.Row
+        for stmt in (db._DDL_V1 + db._DDL_V2 + db._DDL_V3 + db._DDL_V4 + db._DDL_V5
+                     + db._DDL_V6).split(";"):
+            raw.execute(stmt)
+        raw.execute("PRAGMA user_version = 6")
+        raw.commit()
+        n = actions.add_awaiting(raw, "send_message", None, "message to room r1")
+        raw.close()
+        r = self.run_hook(self.payload("send %d" % n))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Approved item %d" % n,
+                      json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"])
+        raw = sqlite3.connect(str(location))   # not db.connect: that would upgrade it itself
+        self.addCleanup(raw.close)
+        self.assertEqual(raw.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
+        self.assertEqual(raw.execute("SELECT status FROM actions").fetchone()[0], "approved")
+        columns = [row[1] for row in raw.execute("PRAGMA table_info(applications)")]
+        self.assertIn("sent_by", columns)
+
     def test_other_prompt_prints_nothing(self):
         self.make_item()
         r = self.run_hook(self.payload("what is the weather"))

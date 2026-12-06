@@ -19,4 +19,5 @@
 - If the user lacks it, send the question to the truth check. [ours]
 - A mentee applied without knowing a tool the post used, and the client became her client. [Molongski: A1ckWuDhbU8-M061]
 - When a question or a must-have asks about a tool the user lacks, say so, with a plan, and do not hide it. [ours]
+- A tool the user's standing answers say they can do is not one they lack. Answer "I can do this". Give a past example only when the proof list has a real one, never an invented build. [ours]
 - Show the user every answer in the preview before the yes. [ours]

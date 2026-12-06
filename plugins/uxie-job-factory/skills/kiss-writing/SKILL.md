@@ -19,6 +19,7 @@ Run with `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"` in front.
 
 - `python3 -m ujf settings get voice_rules`, and the same for `first_name`.
 - `python3 -m ujf proof list` for the proof you may point to.
+- `python3 -m ujf worksheet list`, for `standing_answers`: what the user settled once at setup. Read it before you stop to ask about a must-have.
 - `python3 -m ujf qbank list` before answering screening questions. After the user approves a new answer, `python3 -m ujf qbank add --json-file <file>` with `question` and `answer`.
 - `python3 -m ujf draft --json-file <file>` with `{"job_pk": ..., "subject": null, "text": "<the whole cover letter>", "grabber": "<what grabs attention and why it fits>", "style": "A or B"}`. `text` is the whole cover letter exactly as it will be sent: opening, anything the post asked for in the message, and sign-off. A letter over 240 characters, such as a reply to a long agency post or a fuller OnlineJobs message, needs `over_reason`. Upwork screening answers go in the optional `answers` list, which is measured but not saved. Add `code_word` when the post asks for one, and `style_reason` for a style other than the assigned one. Show the user any `over_reason`, `style_reason` and `echoes` (a warning that wording repeats an earlier opening) that come back. Run it after they pick and are happy with the letter, before any preview call. If the letter changes after that, run `draft` again.
 - `python3 -m ujf measure --json-file <file>` with `{"site": "upwork", "candidates": ["<opening as the client would see it>", ...]}`. It writes nothing.
@@ -45,6 +46,8 @@ Do these in order for each job.
 
 If the user decides not to send a job, tell them its style slot stays taken until you judge the job again with `call` `skip`, or mark its never-sent draft dead with `ujf event --app <id> --stage dead --source user`. Do one of the two with their yes. Record the openings they saw as `rejected` first. A proposal withdrawn after it was sent still counts as sent.
 
+A must-have that the user's standing answers cover counts as one the user has: mark it "have", the fit is full and HIRE ME is allowed, with or without a proof point for it. The one limit that stays: never tell a specific client story that is not in the proof list, and answer a question that asks for a past example with a real one or an honest "I can do this", never an invented build. On a fit that rests on a standing answer, the letter says "I can", never wording that implies it was done for a client.
+
 When the fit is only partial (any must-have is partly or no), leave out HIRE ME and any claim that the user is the one they are looking for, in either style. Style A opens with a confident line in CAPITALS (HIRE ME, or a varied cocky line from what the user truly does) and the client's phrase in capitals as well; HIRE ME is allowed on any full fit, in either style; HIRE ME may go at the start, the middle or the end, or be left out, and the whole line around it must not repeat. CAPITALS may also go once on the key words of the user's proof, such as "I built a BOOKING AND REMINDER FLOW". Make no promise of a result and no offer the post and the record do not give. "Hi there," is fine every time, with the CAPITALS line right after it. In the opening, never confess the gap: bridge with the true closest experience ("same kind of follow-up work"), name a tool only when the proof fact names that tool, and never say or imply the user has used the missing tool. The rules file has the full wording.
 
 ## Steps
@@ -59,6 +62,6 @@ When the fit is only partial (any must-have is partly or no), leave out HIRE ME 
 
 ## Stop points
 
-- A missing fact or must-have: stop and ask.
+- A missing fact or must-have: read `standing_answers` first, then stop and ask about what they do not cover.
 - After the openings: stop until the user picks or edits.
 - After the draft: show it and wait. A draft is not sent and not approved. The `sending` skill handles the numbered item and "send N".

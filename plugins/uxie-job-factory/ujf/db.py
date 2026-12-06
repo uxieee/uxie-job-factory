@@ -6,7 +6,7 @@ from typing import Optional
 
 from ujf import paths
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 _DDL_V1 = """
 CREATE TABLE settings (
@@ -131,6 +131,14 @@ _DDL_V6 = """
 ALTER TABLE applications ADD COLUMN site_ref TEXT;
 """
 
+# Version 7: who sent an application that went out outside the plugin ("by hand", "another
+# tool"). NULL on every send the plugin made itself. made_job is 1 when recording that send
+# also made the job row, so taking the record back can take the job row with it.
+_DDL_V7 = """
+ALTER TABLE applications ADD COLUMN sent_by TEXT;
+ALTER TABLE applications ADD COLUMN made_job INTEGER;
+"""
+
 
 def migrate(conn: sqlite3.Connection) -> None:
     """Bring the schema to SCHEMA_VERSION using PRAGMA user_version."""
@@ -171,6 +179,11 @@ def migrate(conn: sqlite3.Connection) -> None:
                 if stmt.strip():
                     conn.execute(stmt)
             conn.execute("PRAGMA user_version = 6")
+        if version < 7:
+            for stmt in _DDL_V7.split(";"):
+                if stmt.strip():
+                    conn.execute(stmt)
+            conn.execute("PRAGMA user_version = 7")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -187,5 +200,9 @@ def connect(path: Optional[Path] = None) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout = 5000")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
-    migrate(conn)
+    try:
+        migrate(conn)
+    except BaseException:
+        conn.close()  # a failed upgrade must not leave the file held open
+        raise
     return conn

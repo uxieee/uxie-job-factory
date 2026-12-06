@@ -390,6 +390,24 @@ def _sent(args, conn):
             "site_ref": ref}
 
 
+def _sent_check(args, conn):
+    data = _object(args.json_file, ("site", "seen"), ("site", "seen"))
+    return ledger.sent_check(conn, data["site"], data["seen"])
+
+
+def _outside_sent(args, conn):
+    # No style, call or state is taken: an outside send has no style, was not judged here,
+    # and is already sent.
+    required = ("site", "job_id", "site_ref", "label")
+    data = _object(args.json_file, required, required + (
+        "link", "sent_at", "bid", "cost", "cost_unit", "text", "sent_by"))
+    return ledger.record_outside_sent(conn, **data)
+
+
+def _outside_undo(args, conn):
+    return ledger.undo_outside_sent(conn, args.app)
+
+
 def _sent_args(parser):
     _app_args(parser)
     parser.add_argument("--site-ref", required=True)
@@ -578,6 +596,14 @@ register("paste-sent", _command(_paste_sent),
 register("sent", _command(_sent),
          "record a send the site's read-back proved (Upwork proposal id or OJP thread hash)",
          _sent_args)
+register("sent-check", _command(_sent_check),
+         "compare the site's own list of sent proposals with the tracker (writes nothing)",
+         _file_argument)
+register("outside-sent", _command(_outside_sent),
+         "record a send the user made outside the plugin (by hand or with another tool)",
+         _file_argument)
+register("outside-undo", _command(_outside_undo),
+         "take back a wrong outside-sent record (only rows outside-sent made)", _app_args)
 register("worksheet", _command(_worksheet), "save or list worksheet answers", _worksheet_args)
 register("proof", _command(_records), "add, list or remove proof points", _proof_args)
 register("keywords", _command(_records), "add or list the word bank", _record_args)

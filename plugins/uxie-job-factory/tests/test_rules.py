@@ -20,6 +20,10 @@ EXPECTED = [
 ]
 
 
+OPEN_ORDER = ('jobs posted under an hour that pass the filter lines, then jobs noted as '
+              '"qualifications not read" that are still under a day old, then the rest')
+
+
 def rule_files():
     return sorted(RULES.glob("*.md"))
 
@@ -175,6 +179,172 @@ class RulesTest(unittest.TestCase):
         for needle in ("60 minutes", "Posted under an hour", "Good, but over an hour old",
                        "never rejects a job", "higher helper score", "best-match feed never stands in"):
             self.assertIn(needle, judging, needle)
+
+    def _ours(self, name, needles):
+        """Each needle sits on a line of this rules file that is tagged ours, never his."""
+        lines = (RULES / name).read_text(encoding="utf-8").splitlines()
+        for needle in needles:
+            own = [l for l in lines if needle in l]
+            self.assertTrue(own, "%s: %s" % (name, needle))
+            for line in own:
+                self.assertTrue(line.endswith("[ours]"), line)
+                self.assertNotIn("[Molongski", line)
+
+    def test_filter_lines_order_but_never_reject(self):
+        self._ours("judging-upwork.md", (
+            "saved as `job_filters`", '"Under 10 proposals"',
+            "These lines and their numbers are the user's own, not Molongski's",
+            "He gave no thresholds",
+            "never fills in a line the user did not give",
+            "Filter lines only order the results",
+            "They never reject a job, never change its call, and never narrow, skip or "
+            "shorten a search",
+            "The order is the age group first",
+            "jobs that pass every filter line come before jobs that miss any",
+            "Then newest first", "Each job shows which lines it misses",
+            'is shown as "unknown"', "It is never counted as a miss",
+            "With no filter lines saved, nothing changes",
+            "The age group, then the user's filter lines, then newest-first set the order"))
+        judging = (RULES / "judging-upwork.md").read_text(encoding="utf-8")
+        self.assertNotIn("The age group and newest-first set the order", judging)
+        # The playbook line the rule leans on is still there.
+        self.assertIn("**No thresholds.**", PLAYBOOK.read_text(encoding="utf-8"))
+        self._ours("ojp-judging.md", (
+            "(`job_filters`) apply here too, where OnlineJobs shows the value",
+            'is "unknown" and never a miss',
+            "They never reject a job, never change its call and never narrow a search",
+            "Jobs with no misses come first"))
+
+    def test_preferred_qualifications_are_read_before_submit_now(self):
+        self._ours("judging-upwork.md", (
+            "Preferred qualifications are read with `find_jobs` action `get` before a job is "
+            "shown as worth sending",
+            "Each unmet preferred qualification is listed beside the job",
+            "It is still never an automatic no",
+            "`opens_per_run` cap or `JOB_BROWSE_COOLDOWN` stopped the read",
+            'the job says "qualifications not read"', "Only the label changes",
+            "The job keeps the call it earned from what was read, and its normal place in "
+            "the order",
+            "A tool limit never changes a call and never causes a save on Upwork",
+            "A fresh post is not left for later because of one",
+            "An unopened job that passes every filter line sits with the passing jobs, with "
+            "the label",
+            "Tell the user to open the job page, or that the next run opens it early",
+            "Within the `opens_per_run` cap the order of opens is: " + OPEN_ORDER,
+            "the cap rarely leaves a fresh fit unread", "It never narrows a search",
+            "An entry is dropped once the job is read, closed, applied to or judged again, "
+            "or after 2 days",
+            "the list holds at most `opens_per_run` jobs"))
+        # One opening order in the rule, the skill and the command.
+        for path in ("skills/job-judging/SKILL.md", "commands/check-jobs.md"):
+            body = " ".join((PLUGIN / path).read_text(encoding="utf-8").split())
+            self.assertIn(OPEN_ORDER, body, path)
+            self.assertNotIn("reads it first", body, path)
+            self.assertNotIn("first any job noted", body, path)
+        judging = (RULES / "judging-upwork.md").read_text(encoding="utf-8")
+        # The older rules stay.
+        for needle in ("Red marks on preferred qualifications are not an automatic no",
+                       "Unmet preferred qualifications never block on their own",
+                       "Do not leave a fresh post for later"):
+            self.assertIn(needle, judging, needle)
+        # The limit never becomes a call.
+        for line in judging.splitlines():
+            if "qualifications not read" in line:
+                self.assertNotIn("`wait`", line)
+        self.assertNotIn("recorded as `wait`", judging)
+
+    def test_the_one_thing_is_the_whole_job_named_up_front(self):
+        text = (RULES / "kiss-upwork.md").read_text(encoding="utf-8")
+        reading = text.split("\n## Reading the post\n")[1].split("\n## ")[0].splitlines()
+        at = next(n for n, l in enumerate(reading) if l.startswith("- The one thing:"))
+        line = reading[at + 1]      # right next to "The one thing"
+        for needle in ("When a post lists many parts, the one thing is the whole job it names "
+                       "up front",
+                       "A part that is only mentioned several times is not the pitch",
+                       "unless the post is about that part", "[ours]"):
+            self.assertIn(needle, line, needle)
+        self.assertTrue(line.endswith("[ours]"))
+        self.assertNotIn("[Molongski", line)
+
+    def test_a_fit_on_a_standing_answer_says_i_can_everywhere(self):
+        self._ours("kiss-upwork.md", (
+            'On a fit that rests on a standing answer, the letter says "I can"',
+            "never uses wording that implies the work was done for a client",
+            'A standing answer that covers the one thing makes it a "have"'))
+        kiss = (RULES / "kiss-upwork.md").read_text(encoding="utf-8")
+        # The reading no longer says that no fact always means "partly" or skip.
+        self.assertNotIn('the truth check decides between an honest "partly" and a skip', kiss)
+        self._ours("judging-upwork.md", (
+            'On a fit that rests on a standing answer, the letter says "I can"',))
+        self._ours("screening-questions.md", (
+            "A tool the user's standing answers say they can do is not one they lack",
+            'Answer "I can do this"', "never an invented build"))
+        self._ours("ojp-apply.md", (
+            'A must-have the user\'s standing answers cover is a "have", so the fit is full',
+            'The letter then says "I can", never wording that implies it was done for a '
+            "client"))
+
+    def test_standing_answers_make_a_must_have_one_the_user_has(self):
+        text = (RULES / "judging-upwork.md").read_text(encoding="utf-8")
+        truth = text.split("\n## Truth check\n")[1].split("\n## ")[0]
+        for needle in ("settled once at setup", "the first year in their main tool",
+                       "tools they can do with no client example yet",
+                       "whether they take full-time work",
+                       "whether they record a video when a post asks for one",
+                       "whether their rate is negotiable", "`standing_answers`",
+                       "Read the standing answers before asking",
+                       "settles a must-have without asking again",
+                       'a post\'s requirement for it is marked "have"',
+                       "The fit is full and HIRE ME is allowed, with or without a proof point "
+                       "for that requirement",
+                       'allows "I can do" wording',
+                       '"I built this for a client" still needs a proof point',
+                       "never tells a specific client story that is not in the proof list",
+                       'gets a real one, or an honest "I can do this" answer',
+                       "never gets an invented build",
+                       "Anything the standing answers do not cover is still asked"):
+            self.assertIn(needle, truth, needle)
+        kiss = (RULES / "kiss-upwork.md").read_text(encoding="utf-8")
+        shared = kiss.split("\n## Rules both styles share\n")[1].split("\n## ")[0]
+        for needle in ("The truth check reads the user's standing answers first",
+                       'a post\'s requirement for it is marked "have"',
+                       "The fit is full and HIRE ME is allowed, with or without a proof point "
+                       "for that requirement",
+                       'allows "I can do" wording', "The one limit that stays",
+                       "never tells a specific client story that is not in the proof list",
+                       'a real one or an honest "I can do this" answer',
+                       "never an invented build"):
+            self.assertIn(needle, shared, needle)
+        # It sits right before the partial-fit bullets, so "have" is settled first.
+        lines = shared.splitlines()
+        partial = next(n for n, l in enumerate(lines) if "only partial" in l)
+        self.assertIn("On a fit that rests on a standing answer", lines[partial - 1])
+        self.assertIn("The one limit that stays", lines[partial - 2])
+        self.assertIn("standing answers first", lines[partial - 3])
+        self._ours("kiss-upwork.md", ("standing answer",))
+        self._ours("judging-upwork.md", ("standing answer", "tanding answers"))
+
+    def test_a_count_from_one_project_is_not_the_proof(self):
+        text = (RULES / "kiss-upwork.md").read_text(encoding="utf-8")
+        shared = text.split("\n## Rules both styles share\n")[1].split("\n## ")[0]
+        line = [l for l in shared.splitlines() if "count from one project" in l]
+        self.assertEqual(len(line), 1)
+        for needle in ("workflows, automations, pages, emails", "is not used as the proof",
+                       "unless the user says that number shows their scale",
+                       "A small count reads as everything they have done",
+                       "Lead with how long they have done the work",
+                       "or with an outcome number from the record", "[ours]"):
+            self.assertIn(needle, line[0], needle)
+
+    def test_outside_sends_have_one_sending_rule(self):
+        text = (RULES / "sending-upwork.md").read_text(encoding="utf-8")
+        line = [l for l in text.splitlines() if "outside the plugin" in l]
+        self.assertEqual(len(line), 1)
+        for needle in ("by hand on the site or with another tool", "every `/check-jobs` run",
+                       "the site's own list of sent proposals", "recorded as sent with a note",
+                       "counts as a real send on the scoreboard", "takes no writing style",
+                       "[ours]"):
+            self.assertIn(needle, line[0], needle)
 
     def test_partial_fit_drops_the_claim(self):
         text = (RULES / "kiss-upwork.md").read_text(encoding="utf-8")

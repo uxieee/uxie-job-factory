@@ -33,6 +33,7 @@ Molongski never wrote, showed or judged an OnlineJobs application. This is our a
 
 - Step 1, instructions first: subject formats (fill the user's name from settings), opening keywords and last-word codes, numbered items in the post's order, and how to send. Email-routed posts take the address from the user and use 0 points. Posts that ban emailing go through OnlineJobs only. [ours]
 - Step 2, truth check: mark each must-have as have, partly or no. Word "partly" as partly. A failed "DO NOT APPLY if" means skip and 0 points. Never claim what the user's facts cannot back. [ours]
+- A must-have the user's standing answers cover is a "have", so the fit is full. The letter then says "I can", never wording that implies it was done for a client. [ours]
 - Step 3, entry point: one phrase in the employer's exact words. [Molongski: 26UlsLafnwY-M037]
 - Step 4, subject: write it as set out in Where the hook goes. [ours]
 - Close with "Let's talk." and the first name, and keep to the pain point, KISS style. [Molongski: 26UlsLafnwY-M041]

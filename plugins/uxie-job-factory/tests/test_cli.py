@@ -22,7 +22,8 @@ from ujf import actions, cli, db, facts, funnel, gate, ledger, paths, settings  
 COMMANDS = {"init", "settings", "prune", "stuck", "judge", "draft", "measure", "await", "readback",
             "event",
             "snapshot", "summary", "export", "migrate", "profile-change", "scoreboard",
-            "paste-sent", "worksheet", "proof", "keywords", "qbank", "hooks", "style", "sent"}
+            "paste-sent", "worksheet", "proof", "keywords", "qbank", "hooks", "style", "sent",
+            "sent-check", "outside-sent", "outside-undo"}
 UP = "mcp__upwork__upwork__"
 OJP = "mcp__plugin_uxie-job-factory-ojp_ojp__"
 FIXTURES = PKG / "tests" / "fixtures"
@@ -1426,6 +1427,532 @@ class SentTest(Base):
         self.assertEqual(styles[("upwork", "A")], 1)
 
 
+class OutsideSentTest(Base):
+    """v0.2.3: a send made outside the plugin is found with sent-check and recorded with
+    outside-sent. It is a real send for the funnel and holds no writing style."""
+
+    TABLES = ("jobs", "applications", "events", "actions", "hooks", "settings", "worksheet")
+
+    def setUp(self):
+        super().setUp()
+        self.run_cli("init")
+
+    def rows(self, sql, *args):
+        return [tuple(r) for r in self.db().execute(sql, args)]
+
+    def everything(self):
+        return {t: self.rows("SELECT * FROM %s ORDER BY 1" % t) for t in self.TABLES}
+
+    def check(self, seen, site="upwork", code=0):
+        return self.run_cli("sent-check", "--json-file",
+                            self.file({"site": site, "seen": seen}), code=code)
+
+    def outside(self, code=0, **more):
+        record = dict({"site": "upwork", "job_id": "9001", "site_ref": "p-1",
+                       "label": "CRM cleanup, small shop"}, **more)
+        if record["site"] == "upwork" and "link" not in record:
+            # Upwork needs the job's own address, which carries the job id.
+            record["link"] = "https://www.upwork.com/jobs/~02%s" % str(record["job_id"]).lstrip("~")
+        return self.run_cli("outside-sent", "--json-file", self.file(record), code=code)
+
+    def undo(self, app, code=0):
+        return self.run_cli("outside-undo", "--app", app, code=code)
+
+    def import_upwork(self, *links):
+        log = Path(self.tmp) / "old.jsonl"
+        log.write_text("".join(json.dumps({"ts": "2026-10-02T03:15:00Z", "url": link}) + "\n"
+                               for link in links), encoding="utf-8")
+        plan = self.run_cli("migrate", "plan", "--upwork", log)
+        self.run_cli("migrate", "apply", "--plan-file", plan["plan_file"])
+
+    def next_style(self, pk, site="upwork"):
+        return self.run_cli("style", "next", "--site", site, "--job", str(pk))["style"]
+
+    # -- sent-check ---------------------------------------------------------
+    def test_sent_check_splits_tracked_from_untracked_and_writes_nothing(self):
+        by_job = self.draft(self.job("100"))
+        self.run_cli("sent", "--app", by_job, "--site-ref", "p-100")
+        by_ref = self.draft(self.job("200"))
+        self.run_cli("sent", "--app", by_ref, "--site-ref", "p-200")
+        self.draft(self.job("300"))                       # only drafted: not a send
+        other_site = self.draft(self.job("400", site="ojp"))
+        self.run_cli("sent", "--app", other_site, "--site-ref", "hash-400")
+        before = self.everything()
+        out = self.check([
+            {"job_id": "100", "site_ref": "another-ref"},   # a sent application for the job
+            {"job_id": "other-id", "site_ref": "p-200"},    # the ref is already held
+            {"job_id": "300", "site_ref": "p-300"},         # drafted only
+            {"job_id": "400", "site_ref": "hash-400"},      # sent, but on the other site
+            {"job_id": 500, "site_ref": " p-500 "},         # never seen; id as a number
+        ])
+        self.assertEqual(out, {"tracked": 2, "untracked": [
+            {"job_id": "300", "site_ref": "p-300"}, {"job_id": "400", "site_ref": "hash-400"},
+            {"job_id": "500", "site_ref": "p-500"}]})
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.check([{"job_id": "400", "site_ref": "x"}], site="ojp"),
+                         {"tracked": 1, "untracked": []})
+        self.assertEqual(self.check([]), {"tracked": 0, "untracked": []})
+
+    def test_sent_check_counts_a_send_recorded_by_hand_or_imported(self):
+        pasted = self.draft(self.job("55", site="ojp"))
+        self.run_cli("paste-sent", "--app", pasted)       # sent, with no site ref
+        marked = self.draft(self.job("66", site="ojp"))   # the old by-hand way: a sent event
+        self.run_cli("event", "--app", marked, "--stage", "sent", "--source", "user")
+        out = self.check([{"job_id": "55", "site_ref": "h1"}, {"job_id": "66", "site_ref": "h2"}],
+                         site="ojp")
+        self.assertEqual(out, {"tracked": 2, "untracked": []})
+
+    def test_sent_check_refuses_bad_input(self):
+        good = {"job_id": "1", "site_ref": "r"}
+        for bad in ({"site": "linkedin", "seen": [good]}, {"site": "upwork", "seen": good},
+                    {"site": "upwork", "seen": [{"job_id": "1"}]},
+                    {"site": "upwork", "seen": [{"job_id": "", "site_ref": "r"}]},
+                    {"site": "upwork", "seen": [{"job_id": "1", "site_ref": "  "}]},
+                    {"site": "upwork", "seen": [{"job_id": True, "site_ref": "r"}]},
+                    {"site": "upwork", "seen": ["1"]}, {"site": "upwork"},
+                    {"site": "upwork", "seen": [good], "extra": 1}):
+            out = self.run_cli("sent-check", "--json-file", self.file(bad), code=1)
+            self.assertEqual(list(out), ["error"], bad)
+
+    # -- outside-sent -------------------------------------------------------
+    def test_outside_sent_creates_the_job_and_a_sent_application(self):
+        out = self.outside(link="https://www.upwork.com/jobs/~029001", sent_at="2026-12-05T08:30:00Z",
+                           bid=25, cost=12, cost_unit="connects", text="Hi there, the letter.",
+                           sent_by="by hand")
+        ((job_pk, site, job_id, link, label, call, reasons, bid, cost, unit, style, judged),) = \
+            self.rows("SELECT id, site, job_id, link, label, call, reasons, bid, cost, cost_unit, "
+                      "style, judged_at FROM jobs")
+        self.assertEqual((site, job_id, link, label, bid, cost, unit),
+                         ("upwork", "9001", "https://www.upwork.com/jobs/~029001",
+                          "CRM cleanup, small shop", 25, 12, "connects"))
+        # The plugin never judged this job and gave it no style.
+        self.assertEqual((call, reasons, style, judged), (None, None, None, None))
+        ((app, state, ref, sent_at, approved_at, text, app_style, sent_by, notes),) = self.rows(
+            "SELECT id, state, site_ref, sent_at, approved_at, text_sent, style, sent_by, notes "
+            "FROM applications")
+        self.assertEqual((state, ref, sent_at, approved_at, text, app_style, sent_by),
+                         ("sent", "p-1", "2026-12-05T08:30:00Z", None, "Hi there, the letter.",
+                          None, "by hand"))
+        self.assertIn("outside the plugin", notes)
+        self.assertIn("by hand", notes)
+        self.assertEqual(self.rows("SELECT application_id, stage, source, at FROM events"),
+                         [(app, "sent", "upwork", "2026-12-05T08:30:00Z")])
+        self.assertEqual(self.rows("SELECT * FROM actions"), [])
+        self.assertEqual(out, {"application_id": app, "job_pk": job_pk, "state": "sent",
+                               "created": True})
+        self.assertEqual(self.check([{"job_id": "9001", "site_ref": "p-1"}]),
+                         {"tracked": 1, "untracked": []})
+
+    def test_outside_sent_with_only_the_required_keys(self):
+        out = self.outside(site="ojp", job_id=1234, site_ref=" hash-1 ")
+        self.assertTrue(out["created"])
+        ((ref, sent_at, text, sent_by, notes),) = self.rows(
+            "SELECT site_ref, sent_at, text_sent, sent_by, notes FROM applications")
+        self.assertEqual((ref, text), ("hash-1", None))
+        self.assertTrue(sent_by)                      # the marker is never empty
+        self.assertTrue(sent_at.endswith("Z"))
+        self.assertIn("outside the plugin", notes)
+        self.assertIn("time it was recorded", notes)  # no sent time was given
+        self.assertEqual(self.rows("SELECT site, job_id, cost, cost_unit FROM jobs"),
+                         [("ojp", "1234", None, None)])
+        self.outside(site="ojp", job_id="1235", site_ref="hash-2", cost_unit="ap",
+                     link="  https://www.onlinejobs.ph/jobseekers/job/1235  ")
+        self.assertEqual(self.rows("SELECT link, cost, cost_unit FROM jobs WHERE job_id = '1235'"),
+                         [("https://www.onlinejobs.ph/jobseekers/job/1235", None, None)])
+        self.assertEqual(self.rows("SELECT stage, source FROM events"), [("sent", "ojp")] * 2)
+
+    def test_sent_at_is_stored_as_utc_and_cost_takes_the_sites_unit(self):
+        self.outside(sent_at="2026-12-05T16:30:00+08:00", cost=8)
+        self.outside(site="ojp", job_id="77", site_ref="h-77", sent_at="2026-12-05 08:30:00",
+                     cost=3)
+        self.assertEqual(self.rows("SELECT sent_at FROM applications ORDER BY id"),
+                         [("2026-12-05T08:30:00Z",), ("2026-12-05T08:30:00Z",)])
+        self.assertEqual(self.rows("SELECT cost, cost_unit FROM jobs ORDER BY id"),
+                         [(8, "connects"), (3, "ap")])
+
+    def test_the_same_site_ref_again_is_a_no_op(self):
+        first = self.outside(text="The letter.")
+        before = self.everything()
+        again = self.outside(text="Another letter.", sent_by="another tool")
+        self.assertEqual(again, dict(first, created=False))
+        self.assertEqual(self.everything(), before)
+
+    def test_a_job_with_a_sent_application_gets_no_second_one(self):
+        app = self.draft(self.job("9001"))
+        self.run_cli("sent", "--app", app, "--site-ref", "p-plugin")
+        before = self.everything()
+        out = self.outside(site_ref="p-other")
+        self.assertEqual((out["application_id"], out["created"]), (app, False))
+        self.assertIn("already has a sent application", out["note"])
+        self.assertNotIn("ujf sent", out["note"])     # it already holds a site ref
+        self.assertEqual(self.everything(), before)
+        pasted = self.draft(self.job("55", site="ojp"))
+        self.run_cli("paste-sent", "--app", pasted)   # sent by hand, so no site ref on file
+        out = self.outside(site="ojp", job_id="55", site_ref="hash-55")
+        self.assertEqual((out["application_id"], out["created"]), (pasted, False))
+        self.assertIn("ujf sent --app %d --site-ref hash-55" % pasted, out["note"])
+        self.assertEqual(self.rows("SELECT site_ref FROM applications WHERE id = ?", pasted),
+                         [(None,)])
+        first = self.outside(job_id="9002", site_ref="p-2")
+        out = self.outside(job_id="9002", site_ref="p-3")
+        self.assertEqual((out["application_id"], out["created"]),
+                         (first["application_id"], False))
+        self.assertEqual(len(self.rows("SELECT id FROM applications")), 3)
+
+    def test_other_applications_and_waiting_items_are_left_alone(self):
+        job_pk = self.job("55", site="ojp", bid=20)
+        draft = self.draft(job_pk)
+        self.run_cli("await", "--json-file", self.file(
+            {"tool": "apply_to_job", "label": "L",
+             "input": {"job_id": 55, "subject": "S", "message": "M"}}))
+        other = self.draft(self.job("56", site="ojp"))
+        ledger.mark_approved(self.db(), other)
+        keep = lambda: (self.rows("SELECT * FROM actions"),
+                        self.rows("SELECT * FROM applications WHERE id IN (?, ?)", draft, other),
+                        self.rows("SELECT * FROM jobs ORDER BY id"))
+        before = keep()
+        out = self.outside(site="ojp", job_id="55", site_ref="hash-55", bid=30,
+                           label="A different label")
+        self.assertEqual(keep(), before)
+        self.assertEqual(self.rows("SELECT stage FROM events WHERE application_id = ?", draft), [])
+        self.assertEqual((out["job_pk"], out["created"], out["draft"]), (job_pk, True, draft))
+        self.assertNotEqual(out["application_id"], draft)
+        # A job row that already exists keeps what it holds. The bid as sent goes in the note.
+        self.assertEqual(self.rows("SELECT bid, label FROM jobs WHERE id = ?", job_pk),
+                         [(20, "Demo job")])
+        self.assertIn("Bid as sent: 30", self.rows(
+            "SELECT notes FROM applications WHERE id = ?", out["application_id"])[0][0])
+        self.assertEqual(self.undo(out["application_id"])["job_removed"], False)
+        self.assertEqual(keep(), before)
+        self.assertEqual(len(self.rows("SELECT id FROM jobs")), 2)
+
+    def test_outside_sent_refuses_while_a_send_for_the_job_is_unconfirmed(self):
+        app = self.draft(self.job("9001"))
+        ledger.mark_approved(self.db(), app)
+        for state in ("approved", "unknown"):
+            with self.db() as conn:
+                conn.execute("UPDATE applications SET state = ?", (state,))
+            before = self.everything()
+            out = self.outside(code=1)
+            self.assertIn("readback --app %d" % app, out["error"])
+            self.assertEqual(self.everything(), before)
+
+    def test_outside_sent_refuses_bad_input_and_writes_nothing(self):
+        for bad in ({"site": "linkedin"}, {"job_id": ""}, {"job_id": None}, {"site_ref": "  "},
+                    {"site_ref": 7}, {"label": " "}, {"label": 5}, {"bid": "$20"}, {"bid": True},
+                    {"cost": "12"}, {"cost_unit": "points"}, {"cost_unit": "ap"},
+                    {"sent_at": "last Tuesday"}, {"sent_at": 20261205}, {"text": 5},
+                    {"sent_by": 5}, {"link": 5}, {"style": "A"}, {"call": "submit_now"}):
+            out = self.outside(code=1, **bad)
+            self.assertEqual(list(out), ["error"], bad)
+        for missing in ("site", "job_id", "site_ref", "label"):
+            record = {"site": "upwork", "job_id": "1", "site_ref": "r", "label": "L"}
+            del record[missing]
+            out = self.run_cli("outside-sent", "--json-file", self.file(record), code=1)
+            self.assertIn(missing, out["error"])
+        for table in ("jobs", "applications", "events"):
+            self.assertEqual(self.rows("SELECT * FROM %s" % table), [], table)
+
+    def test_outside_sent_refuses_a_failed_application_until_it_is_settled(self):
+        app = self.draft(self.job("9001"))
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = 'failed'")
+        before = self.everything()
+        out = self.outside(code=1)
+        # The read-back may have lagged: the send on the site is most likely the plugin's own.
+        for needle in ("failed", "ujf draft", "ujf sent --app %d --site-ref p-1" % app,
+                       "ujf event --app %d --stage dead --source user" % app):
+            self.assertIn(needle, out["error"], needle)
+        self.assertEqual(self.everything(), before)
+        # The plugin's own path keeps the style: the failed row comes back and is marked sent.
+        self.assertEqual(self.draft(self.job("9001")), app)
+        self.run_cli("sent", "--app", app, "--site-ref", "p-1")
+        self.assertEqual(self.rows("SELECT state, style, sent_by FROM applications"),
+                         [("sent", "A", None)])
+
+    def test_a_failed_application_marked_dead_no_longer_blocks(self):
+        app = self.draft(self.job("9001"))
+        with self.db() as conn:
+            conn.execute("UPDATE applications SET state = 'failed'")
+        self.run_cli("event", "--app", app, "--stage", "dead", "--source", "user")
+        out = self.outside()
+        self.assertTrue(out["created"])
+        self.assertEqual(self.rows("SELECT state FROM applications WHERE id = ?", app),
+                         [("failed",)])
+
+    # -- the same job under its different Upwork spellings ------------------
+    def test_imported_tilde_ids_match_the_numeric_job_id(self):
+        self.import_upwork("https://www.upwork.com/jobs/~021987654321098765432",
+                           "https://www.upwork.com/jobs/Some-title_~011876543210987654321/")
+        self.assertEqual(self.rows("SELECT job_id FROM jobs ORDER BY id"),
+                         [("~021987654321098765432",), ("~011876543210987654321",)])
+        out = self.check([{"job_id": "1987654321098765432", "site_ref": "p-a"},
+                          {"job_id": "1876543210987654321", "site_ref": "p-b"},
+                          {"job_id": "~021765432109876543210", "site_ref": "p-c"}])
+        # The untracked one comes back as the plain number, the form outside-sent stores.
+        self.assertEqual(out, {"tracked": 2, "untracked": [
+            {"job_id": "1765432109876543210", "site_ref": "p-c"}]})
+        before = self.everything()
+        out = self.outside(job_id="1987654321098765432", site_ref="p-a")
+        self.assertFalse(out["created"])
+        self.assertIn("already has a sent application", out["note"])
+        self.assertEqual(self.everything(), before)
+
+    def test_a_judged_job_is_found_under_either_spelling(self):
+        tilde = self.job("~021987654321098765432")          # judged under the URL form
+        plain = self.job("1876543210987654321")             # judged under the number
+        self.outside(job_id="1987654321098765432", site_ref="p-a")
+        self.outside(job_id="~021876543210987654321", site_ref="p-b",
+                     link="https://www.upwork.com/jobs/~021876543210987654321")
+        self.assertEqual(self.rows("SELECT job_pk FROM applications ORDER BY id"),
+                         [(tilde,), (plain,)])
+        self.assertEqual(len(self.rows("SELECT id FROM jobs")), 2)
+        # A new job row holds the plain number, like judge record.
+        self.outside(job_id="~021765432109876543210", site_ref="p-c",
+                     link="https://www.upwork.com/jobs/~021765432109876543210")
+        self.assertEqual(self.rows("SELECT job_id FROM jobs ORDER BY id DESC LIMIT 1"),
+                         [("1765432109876543210",)])
+        self.assertEqual(self.check([{"job_id": "~021765432109876543210", "site_ref": "x"}]),
+                         {"tracked": 1, "untracked": []})
+
+    # -- swapped ids --------------------------------------------------------
+    def test_swapped_ids_are_refused_and_nothing_is_written(self):
+        job, proposal = "1987654321098765432", "1555555555555555555"
+        link = "https://www.upwork.com/jobs/~02" + job
+        self.outside(job_id=job, site_ref=proposal, link=link)
+        before = self.everything()
+        # The proposal id passed as the job id, with the job's real link.
+        out = self.outside(job_id=proposal, site_ref=job, link=link, code=1)
+        self.assertIn("swapped", out["error"])
+        self.assertEqual(self.everything(), before)
+        # The same mistake on a job the tracker has never seen: the link gives it away.
+        other = "1444444444444444444"
+        out = self.outside(job_id="1333333333333333333", site_ref=other,
+                           link="https://www.upwork.com/jobs/~02" + other, code=1)
+        self.assertIn("link", out["error"])
+        out = self.check([{"job_id": proposal, "site_ref": job}], code=1)
+        self.assertIn("swapped", out["error"])
+        self.assertEqual(self.everything(), before)
+
+    def test_upwork_needs_a_link_that_holds_the_job_id(self):
+        record = {"site": "upwork", "job_id": "1987654321098765432", "site_ref": "p-1",
+                  "label": "L"}
+        out = self.run_cli("outside-sent", "--json-file", self.file(record), code=1)
+        self.assertIn("link", out["error"])
+        for link in ("https://www.upwork.com/jobs/~0219876543210987654329",   # a longer number
+                     "https://www.upwork.com/jobs/~02987654321098765432",
+                     "https://www.upwork.com/nx/proposals/1987654321098765432x"):
+            self.outside(job_id="1987654321098765432", link=link, code=1)
+        self.assertEqual(self.rows("SELECT * FROM jobs"), [])
+        for n, link in enumerate(("https://www.upwork.com/jobs/~021987654321098765432",
+                                  "https://www.upwork.com/jobs/A-title_~021987654321098765432/",
+                                  "https://www.upwork.com/jobs/1987654321098765432")):
+            out = self.outside(job_id="1987654321098765432", site_ref="p-%d" % n, link=link)
+            self.assertEqual(out["created"], n == 0)
+
+    def test_an_onlinejobs_job_id_is_a_number(self):
+        for bad in ("a1b2c3hash", "job-55"):
+            out = self.outside(site="ojp", job_id=bad, site_ref="55", code=1)
+            self.assertIn("number", out["error"])
+            self.assertIn("number", self.check([{"job_id": bad, "site_ref": "55"}], site="ojp",
+                                               code=1)["error"])
+        out = self.outside(site="ojp", job_id="55", site_ref="a1b2c3hash",
+                           link="https://www.onlinejobs.ph/jobseekers/job/Some-role-155", code=1)
+        self.assertIn("link", out["error"])
+        self.outside(site="ojp", job_id="55", site_ref="a1b2c3hash",
+                     link="https://www.onlinejobs.ph/jobseekers/job/Some-role-55")
+        self.assertEqual(self.rows("SELECT * FROM jobs WHERE site = 'upwork'"), [])
+
+    # -- undo ---------------------------------------------------------------
+    def test_undo_removes_a_wrong_outside_record_and_the_job_it_made(self):
+        out = self.outside()
+        self.assertEqual(self.undo(out["application_id"]),
+                         {"removed": out["application_id"], "job_removed": True})
+        for table in ("jobs", "applications", "events"):
+            self.assertEqual(self.rows("SELECT * FROM %s" % table), [], table)
+        self.assertEqual(self.check([{"job_id": "9001", "site_ref": "p-1"}])["tracked"], 0)
+        self.assertIn("no application", self.undo(out["application_id"], code=1)["error"])
+
+    def test_undo_keeps_a_job_it_did_not_make_and_gives_the_style_slot_back(self):
+        job_pk = self.job("~s1", style=None)
+        self.assertEqual(self.next_style(job_pk), "A")
+        draft = self.draft(job_pk)
+        before = self.everything()
+        out = self.outside(job_id="~s1", site_ref="p-s1", bid=45, cost=9)
+        self.assertEqual(self.undo(out["application_id"]),
+                         {"removed": out["application_id"], "job_removed": False})
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.rows("SELECT id, state FROM applications"), [(draft, "drafted")])
+        # The job holds style A again, so the next job is due B.
+        self.assertEqual(self.next_style(self.job("~s2", style=None)), "B")
+
+    def test_undo_keeps_a_job_that_was_judged_or_used_since(self):
+        out = self.outside()
+        self.job("9001", style=None)                         # judged after the outside record
+        self.assertEqual(self.undo(out["application_id"])["job_removed"], False)
+        self.assertEqual(self.rows("SELECT job_id, call FROM jobs"), [("9001", "submit_now")])
+        self.assertEqual(self.rows("SELECT * FROM applications"), [])
+
+    def test_undo_is_only_for_outside_records_with_no_later_stage(self):
+        own = self.draft(self.job("100"))
+        self.run_cli("sent", "--app", own, "--site-ref", "p-100")
+        out = self.outside()
+        self.run_cli("event", "--app", out["application_id"], "--stage", "replied",
+                     "--source", "upwork")
+        before = self.everything()
+        self.assertIn("outside-sent", self.undo(own, code=1)["error"])
+        self.assertIn("replied", self.undo(out["application_id"], code=1)["error"])
+        self.assertIn("no application", self.undo(999, code=1)["error"])
+        self.assertEqual(self.everything(), before)
+
+    # -- one sent application per job ---------------------------------------
+    def test_sent_refuses_a_leftover_draft_once_the_job_has_a_sent_application(self):
+        draft = self.draft(self.job("9001"))
+        out = self.outside()
+        self.assertEqual(out["draft"], draft)
+        before = self.everything()
+        refused = self.run_cli("sent", "--app", draft, "--site-ref", "p-other", code=1)
+        self.assertIn("already has a sent application (%d)" % out["application_id"],
+                      refused["error"])
+        self.assertIn("outside-undo --app %d" % out["application_id"], refused["error"])
+        self.assertEqual(self.everything(), before)
+        # After the wrong record is taken back, the draft can be marked sent.
+        self.undo(out["application_id"])
+        self.run_cli("sent", "--app", draft, "--site-ref", "p-1")
+        self.assertEqual(self.rows("SELECT id, state, style FROM applications"),
+                         [(draft, "sent", "A")])
+
+    def test_paste_sent_refuses_a_leftover_draft_once_the_job_has_a_sent_application(self):
+        draft = self.draft(self.job("55", site="ojp"))
+        out = self.outside(site="ojp", job_id="55", site_ref="hash-55")
+        before = self.everything()
+        refused = self.run_cli("paste-sent", "--app", draft, code=1)
+        self.assertIn("already has a sent application (%d)" % out["application_id"],
+                      refused["error"])
+        self.assertIn("outside-undo --app %d" % out["application_id"], refused["error"])
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM applications WHERE state = 'sent'"),
+                         [(1,)])
+        # With the wrong record taken back, the pasted draft is the one send.
+        self.undo(out["application_id"])
+        self.run_cli("paste-sent", "--app", draft)
+        self.assertEqual(self.rows("SELECT id, state, style FROM applications"),
+                         [(draft, "sent", "A")])
+
+    def test_undo_refuses_a_record_the_user_edited_on_the_page(self):
+        from ujf.server import api
+        out = self.outside()
+        app = out["application_id"]
+        conn = self.db()
+        self.assertEqual(api.edit(conn, {"id": app, "field": "notes", "value": "my own note"})[0],
+                         200)
+        before = self.everything()
+        edits = self.rows("SELECT * FROM edits")
+        self.assertEqual([(row[1], row[2]) for row in edits], [("applications", app)])
+        refused = self.undo(app, code=1)
+        for needle in ("edited on the page", "notes",
+                       "ujf event --app %d --stage dead --source user" % app):
+            self.assertIn(needle, refused["error"], needle)
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.rows("SELECT * FROM edits"), edits)
+        # An edit on some other application does not block this one.
+        other = self.outside(job_id="9002", site_ref="p-2")
+        self.assertEqual(self.undo(other["application_id"])["job_removed"], True)
+
+    def test_an_old_hex_id_is_fixed_once_with_ujf_sent(self):
+        self.import_upwork("https://www.upwork.com/jobs/~01a1b2c3d4e5f6a7b8")
+        ((imported, job_id),) = self.rows(
+            "SELECT a.id, j.job_id FROM applications a JOIN jobs j ON j.id = a.job_pk")
+        self.assertEqual(job_id, "~01a1b2c3d4e5f6a7b8")     # letters: no number to match
+        seen = [{"job_id": "1987654321098765432", "site_ref": "p-old"}]
+        self.assertEqual(self.check(seen)["tracked"], 0)
+        self.run_cli("sent", "--app", imported, "--site-ref", "p-old")
+        self.assertEqual(self.check(seen), {"tracked": 1, "untracked": []})
+        self.assertEqual(self.rows("SELECT state, site_ref, sent_by FROM applications"),
+                         [("sent", "p-old", None)])
+
+    # -- sent time ----------------------------------------------------------
+    def test_sent_at_reads_the_offsets_and_fractions_sites_send(self):
+        for n, given in enumerate(("2026-12-05T16:30:00+0800", "2026-12-05T03:00:00-0530",
+                                   "2026-12-05T16:30:00+08", "2026-12-05T08:30:00+0000",
+                                   "2026-12-05T08:30:00.1234567Z", "2026-12-05T08:30:00.5+00:00",
+                                   "2026-12-05T08:30Z")):
+            self.outside(job_id="j%d" % n, site_ref="p-%d" % n, sent_at=given)
+        self.assertEqual(self.rows("SELECT DISTINCT sent_at FROM applications"),
+                         [("2026-12-05T08:30:00Z",)])
+        # What Python 3.9's fromisoformat is handed: a colon in the zone, no fraction.
+        for given, want in (("2026-12-05T16:30:00+0800", "2026-12-05T16:30:00+08:00"),
+                            ("2026-12-05T03:00:00-0530", "2026-12-05T03:00:00-05:30"),
+                            ("2026-12-05T16:30:00+08", "2026-12-05T16:30:00+08:00"),
+                            ("2026-12-05T08:30:00.1234567Z", "2026-12-05T08:30:00+00:00"),
+                            ("2026-12-05", "2026-12-05"), ("2026-12-05 08:30:00", "2026-12-05 08:30:00")):
+            self.assertEqual(ledger._iso_text(given), want, given)
+
+    # -- style: no slot, no place in the comparison -------------------------
+    def test_an_outside_send_takes_no_style_slot(self):
+        for n in range(3):
+            self.outside(job_id="out%d" % n, site_ref="p-out%d" % n)
+        self.assertEqual(self.rows("SELECT DISTINCT style FROM jobs"), [(None,)])
+        jobs = [self.job("~s%d" % n, style=None) for n in range(4)]
+        self.assertEqual("".join(self.next_style(pk) for pk in jobs), "ABAB")
+
+    def test_a_job_that_held_a_style_frees_it_when_the_send_was_outside(self):
+        first = self.job("~s1", style=None)
+        self.assertEqual(self.next_style(first), "A")
+        self.draft(first)
+        # The user applied to it by hand: no letter in style A went out.
+        self.outside(job_id="~s1", site_ref="p-s1")
+        second, third = self.job("~s2", style=None), self.job("~s3", style=None)
+        self.assertEqual(self.next_style(second) + self.next_style(third), "AB")
+        self.assertEqual(self.next_style(first), "A")     # the job's own record is not rewritten
+
+    def test_outside_sends_stay_out_of_the_style_comparison(self):
+        out = self.outside(sent_at=date.today().isoformat() + "T04:00:00Z")
+        styled = self.job("~s1", style="A")
+        self.draft(styled)
+        self.outside(job_id="~s1", site_ref="p-s1")
+        self.run_cli("event", "--app", out["application_id"], "--stage", "replied",
+                     "--source", "upwork")
+        with self.db() as conn:
+            got = funnel.style_stats(conn)
+        self.assertEqual([(r["sent"], r["replied"]) for r in got], [(0, 0)] * 4)
+        text = self.run_cli("summary")["text"]
+        self.assertIn("Upwork A: 0 sent", text)
+        self.assertIn("Upwork B: 0 sent", text)
+
+    def test_a_picked_hook_is_not_credited_with_an_outside_send(self):
+        job_pk = self.job("~s1")
+        self.run_cli("hooks", "add", "--json-file", self.file(
+            {"job_pk": job_pk, "gist": "g", "preview": "p", "stands_on": "s",
+             "verdict": "picked", "reason": "", "style": "A"}))
+        self.outside(job_id="~s1", site_ref="p-s1")
+        self.assertEqual(self.run_cli("hooks", "list")["hooks"][0]["events"], [])
+
+    # -- funnel: a real send ------------------------------------------------
+    def test_an_outside_send_counts_in_the_funnel(self):
+        today = date.today()
+        self.outside(sent_at=today.isoformat() + "T04:00:00Z", cost=10)
+        old = self.outside(job_id="9002", site_ref="p-2",
+                           sent_at=(today - timedelta(days=30)).isoformat() + "T04:00:00Z")
+        with self.db() as conn:
+            self.assertEqual(funnel.week_counts(conn, today)["sent"], 1)   # by its own sent time
+        self.assertIn("sent 1 ", self.run_cli("summary")["text"])
+        # Later stages are recorded on it like on any other application.
+        self.run_cli("event", "--app", old["application_id"], "--stage", "replied",
+                     "--source", "upwork")
+        with self.db() as conn:
+            self.assertEqual(len(funnel._furthest(conn, "upwork")), 2)
+            self.assertEqual(funnel.usual_rate(conn, "viewed", "upwork"), 50)
+            self.assertEqual(funnel.week_counts(conn, today)["replied"], 1)
+
+    def test_outside_sends_count_toward_the_users_real_rates(self):
+        for n in range(20):
+            self.outside(job_id="j%d" % n, site_ref="p-%d" % n, cost=10)
+        with self.db() as conn:
+            rates = funnel.real_rates(conn)
+        self.assertEqual((rates["replied"], rates["connects_per_proposal"]), (0.0, 10.0))
+
+
 class DraftRetiresOlderTest(Base):
     """T50: a second draft for a job retires the older live draft."""
 
@@ -1510,6 +2037,28 @@ class WriterTest(Base):
         for bad in ({}, [1], {"": 1}, {"  ": 1}):
             self.add("worksheet", bad, verb="set", code=1)
         self.assertEqual(self.size("worksheet"), 3)
+
+    def test_standing_answers_are_one_worksheet_object(self):
+        answers = {"main_tool": "Demo CRM", "main_tool_first_year": 2020,
+                   "can_do_without_client_example": ["Tool A", "Tool B"], "takes_full_time": True,
+                   "records_video_when_asked": "only for a post worth it",
+                   "rate_negotiable": False}
+        self.assertEqual(self.add("worksheet", {"standing_answers": answers}, verb="set"),
+                         {"saved": ["standing_answers"]})
+        self.assertEqual(self.run_cli("worksheet", "list")["worksheet"]["standing_answers"],
+                         answers)
+
+    def test_job_filters_setting_holds_the_users_lines(self):
+        self.assertEqual(self.run_cli("settings", "get", "job_filters"),
+                         {"key": "job_filters", "value": []})
+        lines = ["Under 10 proposals", "Client has hired before", "Fixed price $200 to $600",
+                 "No developer roles"]
+        self.assertEqual(self.run_cli("settings", "set", "job_filters", "--json-file",
+                                      self.file(lines)), {"key": "job_filters", "value": lines})
+        out = self.run_cli("settings", "set", "job_filters", "--json-file",
+                           self.file("Under 10 proposals"), code=1)
+        self.assertIn("job_filters", out["error"])
+        self.assertEqual(self.run_cli("settings", "get", "job_filters")["value"], lines)
 
     def test_proof_add_and_list(self):
         record = {"text": "Built a demo thing", "start_date": "2025-01-01", "end_date": None,

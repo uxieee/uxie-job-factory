@@ -19,7 +19,8 @@ Molongski never wrote or judged an OnlineJobs application. Say once in each run 
 
 Run with `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"` in front.
 
-- `python3 -m ujf settings get ojp_mode`, and the same for `ap_policy`, `first_name`, `search_terms`.
+- `python3 -m ujf settings get ojp_mode`, and the same for `ap_policy`, `first_name`, `search_terms`, `job_filters`.
+- `python3 -m ujf worksheet list`, for `standing_answers`: what the user settled once at setup. Read it before you stop to ask about a must-have.
 - `python3 -m ujf judge record --json-file <file>` with `site` `ojp`, `job_id`, `label` (your own words), `call` (`submit_now`, `wait`, `park`, `skip`, `use_for_wording`, `scam`), and optionally `link`, `reasons`, `bid`, `cost`, `cost_unit` `ap`, `minutes_after_post`, `reading` (fields in the `job-judging` skill; required before any draft). `bid`, `cost` and `minutes_after_post` are JSON numbers. `job_id` is the exact string that will be passed to `apply_to_job` as `job_id`.
 - `python3 -m ujf proof list` for the proof you may point to
 - `python3 -m ujf measure --json-file <file>` with `{"site": "ojp", "subject": "<the subject>", "candidates": ["<first body line>"]}`, one call per subject. It writes nothing.
@@ -31,6 +32,7 @@ Run with `PYTHONPATH="${CLAUDE_PLUGIN_ROOT}"` in front.
 - `python3 -m ujf await --json-file <file>` before a send
 - `python3 -m ujf stuck` and `python3 -m ujf readback --app <id> --found true`
 - `python3 -m ujf sent --app <id> --site-ref <thread hash>`
+- `python3 -m ujf sent-check --json-file <file>` and `python3 -m ujf outside-sent --json-file <file>`, for applications the user made outside the plugin. The `sending` skill has the steps.
 - `python3 -m ujf export --out <file in tmp>` to check for earlier applications and reused subjects. Delete the file afterwards.
 - `python3 -m ujf event --app <id> --stage replied --source user`
 
@@ -46,7 +48,7 @@ Connected mode only: `auth_status`, `list_skills`, `search_jobs`, `list_new_jobs
 
 ## Judge, then draft
 
-1. Judge with the six outcomes and reasons. There is no client history, so there is no helper score.
+1. Judge with the six outcomes and reasons. There is no client history, so there is no helper score. If `job_filters` holds any lines, check the job against each one where OnlineJobs shows the value. A line it does not show is "unknown", never a miss. The lines are the user's own and only order the results, with jobs that have no misses first. They never reject a job, never change its call and never narrow a search.
 2. `judge record`, with the `reading` for any job that may get a draft. For `wait` and `park` in connected mode, also use `bookmark_job`. Re-judge them on freshness and post changes only.
 3. Follow Writing the openings, then the ten steps in `ojp-apply.md`. Recommend Apply Points from `ap_policy`; the box is never left blank. Flag a draft over about 120 words.
 4. Show the checklist. `draft` runs in step 6 of Writing the openings.
@@ -64,6 +66,8 @@ Do these in order for each job.
 
 If the user decides not to send a job, tell them its style slot stays taken until you judge the job again with `call` `skip`, or mark its never-sent draft dead with `ujf event --app <id> --stage dead --source user`. Do one of the two with their yes. Record the openings they saw as `rejected` first. A proposal withdrawn after it was sent still counts as sent.
 
+A must-have that the user's standing answers cover counts as one the user has: mark it "have", the fit is full and HIRE ME is allowed, with or without a proof point for it. The one limit that stays: never tell a specific client story that is not in the proof list, and answer a question that asks for a past example with a real one or an honest "I can do this", never an invented build. On a fit that rests on a standing answer, the letter says "I can", never wording that implies it was done for a client.
+
 When the fit is only partial (any must-have is partly or no), leave out HIRE ME and any claim that the user is the one they are looking for, in either style. Style A opens with a confident line in CAPITALS (HIRE ME, or a varied cocky line from what the user truly does) and the client's phrase in capitals as well; HIRE ME is allowed on any full fit, in either style; HIRE ME may go at the start, the middle or the end, or be left out, and the whole line around it must not repeat. CAPITALS may also go once on the key words of the user's proof, such as "I built a BOOKING AND REMINDER FLOW". Make no promise of a result and no offer the post and the record do not give. "Hi there," is fine every time, with the CAPITALS line right after it. In the opening, never confess the gap: bridge with the true closest experience ("same kind of follow-up work"), name a tool only when the proof fact names that tool, and never say or imply the user has used the missing tool. The rules file has the full wording.
 
 OnlineJobs gives no "opened" signal, so the two styles are compared on sent and replied only. In `preview` and `final_preview`, keep the subject and the first line together.
@@ -75,7 +79,7 @@ OnlineJobs gives no "opened" signal, so the two styles are compared on sent and 
 
 ## Stop points
 
-- Truth check on must-haves: stop and ask.
+- Truth check on must-haves: read `standing_answers` first, then stop and ask about what they do not cover.
 - Missing greeting name, link, rate or availability: ask.
 - Before any connected send: numbered item, "send N", pop-up.
 - In paste mode: wait for the user to confirm they sent it before logging.

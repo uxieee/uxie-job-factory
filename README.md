@@ -4,7 +4,7 @@ A Claude Code plugin for Filipino freelancers, or anyone else, looking for work 
 
 There is no affiliation with Upwork or OnlineJobs.ph. Neither company made, reviewed or endorsed this plugin.
 
-**Status:** version 0.2.2, in live use on real Upwork and OnlineJobs.ph accounts since November 2026. Expect rough edges.
+**Status:** version 0.2.3, in live use on real Upwork and OnlineJobs.ph accounts since November 2026. Expect rough edges.
 
 ## Read this first: the terms risk
 
@@ -104,5 +104,7 @@ python3 -m unittest discover -s plugins/uxie-job-factory/tests
 (cd plugins/uxie-job-factory-ojp/mcp-server && npm ci && npm test)
 python3 scripts/check_identifiers.py
 ```
+
+The identifier check needs a local, untracked `tests/identifiers.txt`. Without it the check prints "NOT CHECKED" and still passes, so add `--require-list` when you expect a real scan.
 
 The tests use made-up data and make no calls to Upwork or OnlineJobs.ph. CI runs the same three checks with Python 3.9.

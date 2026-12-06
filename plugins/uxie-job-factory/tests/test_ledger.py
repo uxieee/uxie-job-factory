@@ -175,6 +175,83 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(other.execute("SELECT state FROM applications WHERE id=?", (aid,)).fetchone()[0], "sent")
         self.assertEqual(other.execute("SELECT COUNT(*) FROM events").fetchone()[0], 1)
 
+    def test_outside_send_lands_as_sent_without_touching_the_allowed_table(self):
+        allowed = {k: set(v) for k, v in ledger.ALLOWED.items()}
+        link = "https://www.upwork.com/jobs/~02777"
+        out = ledger.record_outside_sent(self.conn, "upwork", "777", "p-777", "Our own label",
+                                         link=link, sent_by="another tool")
+        self.assertEqual((out["state"], out["created"]), ("sent", True))
+        row = self.row(out["application_id"])
+        self.assertEqual((row["state"], row["site_ref"], row["sent_by"], row["style"],
+                          row["approved_at"]), ("sent", "p-777", "another tool", None, None))
+        self.assertEqual(self.events(out["application_id"]), [("sent", "upwork")])
+        self.assertEqual(ledger.ALLOWED, allowed)
+        self.assertEqual(ledger.stuck(self.conn), [])
+        again = ledger.record_outside_sent(self.conn, "upwork", "777", "p-777", "Our own label",
+                                           link=link)
+        self.assertEqual((again["application_id"], again["created"]),
+                         (out["application_id"], False))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM applications").fetchone()[0], 1)
+
+    def test_outside_send_is_refused_while_a_send_is_unconfirmed(self):
+        aid = self.approved()
+        job_id = self.conn.execute(
+            "SELECT j.job_id FROM jobs j JOIN applications a ON a.job_pk = j.id "
+            "WHERE a.id = ?", (aid,)).fetchone()[0]
+        with self.assertRaises(ValueError):
+            ledger.record_outside_sent(self.conn, "upwork", job_id, "p-1", "Our own label",
+                                       link="https://www.upwork.com/jobs/" + job_id)
+        self.assertEqual(self.row(aid)["state"], "approved")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM applications").fetchone()[0], 1)
+
+    def test_record_sent_refuses_a_second_sent_application_for_a_job(self):
+        job = self.job()
+        first = ledger.create_draft(self.conn, job, "S", "First letter")
+        ledger.record_sent(self.conn, first, "p-1")
+        with self.conn:   # a second row for the same job, as a leftover draft would be
+            second = self.conn.execute(
+                "INSERT INTO applications (job_pk, state) VALUES (?, 'drafted')", (job,)).lastrowid
+        for state in ("drafted", "approved"):
+            with self.conn:
+                self.conn.execute("UPDATE applications SET state = ? WHERE id = ?", (state, second))
+            with self.assertRaises(ValueError) as caught:
+                ledger.record_sent(self.conn, second, "p-2")
+            self.assertIn("already has a sent application (%d)" % first, str(caught.exception))
+            self.assertEqual(self.row(second)["state"], state)
+        self.assertEqual(self.events(second), [])
+        # The row that is already sent can still be given its own ref again.
+        self.assertEqual(ledger.record_sent(self.conn, first, "p-1"), "sent")
+
+    def test_paste_sent_refuses_a_second_sent_application_for_a_job(self):
+        job = self.job("ojp")
+        first = ledger.create_draft(self.conn, job, "S", "First letter")
+        ledger.paste_sent(self.conn, first)
+        with self.conn:
+            second = self.conn.execute(
+                "INSERT INTO applications (job_pk, state) VALUES (?, 'drafted')", (job,)).lastrowid
+        with self.assertRaises(ValueError) as caught:
+            ledger.paste_sent(self.conn, second)
+        self.assertIn("already has a sent application (%d)" % first, str(caught.exception))
+        self.assertEqual(self.row(second)["state"], "drafted")
+        self.assertEqual(self.events(second), [])
+
+    def test_sent_check_reads_only(self):
+        aid = self.approved()
+        ledger.on_send_result(self.conn, aid, True)
+        job_id = self.conn.execute(
+            "SELECT j.job_id FROM jobs j JOIN applications a ON a.job_pk = j.id "
+            "WHERE a.id = ?", (aid,)).fetchone()[0]
+        changes = self.conn.total_changes
+        out = ledger.sent_check(self.conn, "upwork", [
+            {"job_id": job_id, "site_ref": "p-1"}, {"job_id": "nope", "site_ref": "p-2"}])
+        self.assertEqual(out, {"tracked": 1, "untracked": [{"job_id": "nope", "site_ref": "p-2"}]})
+        self.assertEqual(self.conn.total_changes, changes)
+        for bad in ("upwork", [{"job_id": "1"}], [1]):
+            with self.assertRaises(ValueError):
+                ledger.sent_check(self.conn, "upwork", bad)
+        with self.assertRaises(ValueError):
+            ledger.sent_check(self.conn, "linkedin", [])
+
 
 if __name__ == "__main__":
     unittest.main()

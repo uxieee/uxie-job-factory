@@ -18,6 +18,7 @@ PLAN_DEFAULTS = {
     "connects_budget_week": 150, "ap_policy": 3, "ojp_mode": "none", "search_terms": [],
     "terms_per_run": 7, "opens_per_run": 12, "voice_rules": [], "boost_policy": "recommend",
     "idle_minutes": 30, "freelancer_plus_reminder_at": None, "first_name": None, "phase_two_since": None,
+    "job_filters": [],
 }
 
 
@@ -89,6 +90,21 @@ class SettingsTest(unittest.TestCase):
                 settings.set(self.conn, "phase_two_since", bad)
         self.assertIsNone(settings.get(self.conn, "phase_two_since"))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM settings_history").fetchone()[0], 2)
+
+    def test_job_filters_is_a_list_of_the_users_own_lines(self):
+        self.assertEqual(settings.get(self.conn, "job_filters"), [])
+        lines = ["Under 10 proposals", "Client has hired before", "Fixed price $200 to $600",
+                 "No developer roles"]
+        settings.set(self.conn, "job_filters", lines)
+        self.assertEqual(settings.get(self.conn, "job_filters"), lines)
+        for bad in (None, "Under 10 proposals", {"max_proposals": 10}, [10], ["ok", ""],
+                    ["ok", "   "], [["nested"]], 10, True):
+            with self.assertRaises(ValueError, msg=bad):
+                settings.set(self.conn, "job_filters", bad)
+        self.assertEqual(settings.get(self.conn, "job_filters"), lines)
+        settings.set(self.conn, "job_filters", [])      # no lines: nothing changes
+        self.assertEqual(settings.get(self.conn, "job_filters"), [])
+        self.assertNotIn("job_filters", settings.EDITABLE_FROM_PAGE)
 
     def test_editable_from_page_exact(self):
         self.assertIsInstance(settings.EDITABLE_FROM_PAGE, frozenset)

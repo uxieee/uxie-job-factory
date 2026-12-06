@@ -30,3 +30,9 @@ An OnlineJobs employer has no client history, so there is no presence data. The 
 - Public job pages show title, type, hours, date updated, wage text, description, skill tags and employer id. Employer name, join date and post count need login, so ask the user to paste the About the employer block. [ours]
 - Wordy low-pay posts are useful for wording. [Molongski: 26UlsLafnwY-supp-M004]
 - On OnlineJobs, "use for wording" feeds the OnlineJobs word bank too. [ours]
+
+## The user's filter lines
+
+- The user's own filter lines (`job_filters`) apply here too, where OnlineJobs shows the value, such as the wage, the hours or the role. [ours]
+- A line OnlineJobs does not show, such as a proposal count or whether the employer has hired before, is "unknown" and never a miss. [ours]
+- The lines only order the results. They never reject a job, never change its call and never narrow a search. Jobs with no misses come first, and each part keeps its usual order. [ours]

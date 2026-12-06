@@ -38,6 +38,7 @@ The sending steps are in `reference/upwork-send-steps.md`. Nothing here runs wit
 - A failed application is retried only with a fresh preview and a fresh yes. Do not resubmit blindly. [ours]
 - OnlineJobs `PARTIAL_SEND` maps to unknown. [ours]
 - At the start of every command, re-check any row stuck at approved or unknown. [ours]
+- A send made outside the plugin, by hand on the site or with another tool, is caught on every `/check-jobs` run by comparing the site's own list of sent proposals with the tracker. It is recorded as sent with a note, counts as a real send on the scoreboard, and takes no writing style, since none was assigned. [ours]
 
 ## After sending
 

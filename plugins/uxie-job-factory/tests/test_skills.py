@@ -93,6 +93,164 @@ class SkillsTest(unittest.TestCase):
                        "never best_match", "Posted under an hour"):
             self.assertIn(needle, body, needle)
 
+    def test_judging_orders_by_the_users_filter_lines(self):
+        body = flat("job-judging")
+        for needle in ("`connects_budget_week`, `job_filters`", "settings get job_filters",
+                       "With no lines saved, nothing changes",
+                       'passed, missed or "unknown"',
+                       "the tools did not return that value", "never counted as a miss",
+                       "The lines are the user's own", "They only order the results",
+                       "never reject a job, never change its call, and never narrow, skip or "
+                       "shorten a search",
+                       "The age group, then the user's filter lines, then newest-first set "
+                       "the order",
+                       "jobs that pass every filter line come before jobs that miss any, "
+                       "then newest first"):
+            self.assertIn(needle, body, needle)
+        self.assertNotIn("The age group and newest-first set the order", body)
+        # The searches are untouched by the lines: only the order of opens uses them.
+        run = text("job-judging").split("\n## Order of a run\n")[1].split("\n## ")[0]
+        self.assertNotIn("job_filters", run)
+        for line in run.splitlines():
+            if "filter line" in line:
+                self.assertTrue(line.startswith("4. **Open.**"), line)
+                self.assertIn("never narrows, skips or shortens a search", line)
+
+    def test_judging_reads_preferred_qualifications_before_submit_now(self):
+        body = flat("job-judging")
+        for needle in ("Read a job's `preferred_qualifications` with `find_jobs` action `get` "
+                       "before showing it as `submit_now`",
+                       "list each unmet one beside the job",
+                       "Unmet ones are never an automatic no",
+                       "`opens_per_run` cap or `JOB_BROWSE_COOLDOWN` stopped the read",
+                       'the job says "qualifications not read"', "Only the label changes",
+                       "the job keeps the call it earned from what was read and its normal "
+                       "place in the order",
+                       "a job that passes every filter line sits with the passing jobs",
+                       "A tool limit never changes a call and never causes a save on Upwork",
+                       "Tell the user to open the job page, or that the next run opens it "
+                       "early",
+                       "`qualifications_not_read`",
+                       "jobs posted under an hour that pass the filter lines, then jobs noted "
+                       'as "qualifications not read" that are still under a day old, then the '
+                       "rest",
+                       '{"qualifications_not_read": [{"job_id": "<job id>", "noted_at": '
+                       '"<UTC time>"}]}',
+                       "Drop an entry once its job is read, closed, applied to or judged again",
+                       "drop any entry more than 2 days old",
+                       "A job noted again keeps its first `noted_at`",
+                       "Hold at most `opens_per_run` entries, the newest ones",
+                       "Save the whole list after each change",
+                       "the cap rarely leaves a fresh fit unread",
+                       'keeps its call and its place, with the label "qualifications not '
+                       'read"'):
+            self.assertIn(needle, body, needle)
+        self.assertNotIn("record it as `wait`", body)
+        for line in text("job-judging").splitlines():
+            if "qualifications not read" in line:
+                self.assertNotIn("`wait`", line)
+                self.assertNotIn("save_job", line)
+
+    def test_skills_read_standing_answers_before_asking(self):
+        for name in ("job-judging", "kiss-writing", "ojp"):
+            body = flat(name)
+            self.assertIn("python3 -m ujf worksheet list", body, name)
+            self.assertIn("`standing_answers`", body, name)
+            stops = text(name).split("\n## Stop points\n")[1]
+            line = [l for l in stops.splitlines() if "standing_answers" in l]
+            self.assertEqual(len(line), 1, name)
+            self.assertIn("read `standing_answers` first, then stop and ask", line[0], name)
+            self.assertIn("do not cover", line[0], name)
+        judging = flat("job-judging")
+        for needle in ('mark the requirement "have"', "the fit is full",
+                       "you do not ask again", "Ask only about what they do not cover"):
+            self.assertIn(needle, judging, needle)
+
+    def test_a_standing_answer_makes_the_fit_full_in_the_writing_skills(self):
+        for name in ("kiss-writing", "ojp"):
+            body = text(name)
+            lines = body.splitlines()
+            partial = [n for n, l in enumerate(lines) if l.startswith("When the fit is only partial")]
+            self.assertEqual(len(partial), 1, name)
+            before = [l for l in lines[:partial[0]] if l.strip()][-1]
+            for needle in ("A must-have that the user's standing answers cover counts as one "
+                           "the user has",
+                           'mark it "have", the fit is full and HIRE ME is allowed, with or '
+                           "without a proof point for it",
+                           "The one limit that stays",
+                           "never tell a specific client story that is not in the proof list",
+                           'with a real one or an honest "I can do this"',
+                           "never an invented build",
+                           'On a fit that rests on a standing answer, the letter says "I can"',
+                           "never wording that implies it was done for a client"):
+                self.assertIn(needle, before, "%s: %s" % (name, needle))
+
+    def test_sending_records_sends_made_outside_the_plugin(self):
+        body = text("sending")
+        section = body.split("\n## Sends made outside the plugin\n")[1].split("\n## ")[0]
+        section = " ".join(section.split())
+        for needle in ("by hand on the site, or with another tool", "on every run",
+                       "`list_freelancer_proposals` action `list`", "`list_applications`",
+                       "`sent-check`", "`tracked`", "`untracked`", "proposal id", "thread hash",
+                       "tell the user", "`outside-sent`",
+                       "`site`, `job_id`, `site_ref` and `label`",
+                       "never the post's title or text",
+                       "`link`", "`sent_at`", "`bid`", "`cost`", "`cost_unit`", "`text`",
+                       "`sent_by`", "needs no \"send N\"",
+                       "touches no waiting item and no other application",
+                       "a note that it was sent outside the plugin", "a row with no call",
+                       "counts as a real send on the scoreboard",
+                       "takes no style slot and stays out of the style comparison",
+                       "the same `site_ref` changes nothing",
+                       "is not given a second one", "`draft`", "unconfirmed", "`readback`",
+                       "so its style counts",
+                       "`data.vendorProposals.edges[].node`",
+                       "`site_ref` is `node.id`, the proposal id",
+                       "`job_id` is `node.marketplaceJobPosting.id`, the numeric job id",
+                       "`link` is `node.marketplaceJobPosting.url`",
+                       "The default list is the submitted proposals",
+                       "Follow `pageInfo.hasNextPage`",
+                       "`applications[]`", "`job_id` is `jobId`, a number",
+                       "`site_ref` is `threadHashId`", "`pointsSpent`",
+                       "if `complete` is false", "matches in any spelling",
+                       "On Upwork `link` is required too", "Swapped ids are refused",
+                       "The link must hold the job id",
+                       "an OnlineJobs `job_id` must be a number",
+                       "failed its read-back",
+                       "python3 -m ujf outside-undo --app <application_id>",
+                       "removes only a row that `outside-sent` made",
+                       "only when that same record made it and nothing else has used it "
+                       "since",
+                       "A job row that is already there is not changed",
+                       "A job has one sent application",
+                       "`ujf sent` and `paste-sent` both refuse a draft whose job already "
+                       "has one",
+                       "carries a note or edit the user made on the page",
+                       "python3 -m ujf event --app <id> --stage dead --source user",
+                       "`~01` id made of letters and digits",
+                       "shows as untracked on every run", "Fix it once",
+                       "after the user confirms it is the same send",
+                       "python3 -m ujf export --out <file in tmp>",
+                       "python3 -m ujf sent --app <application_id> --site-ref <proposal id>",
+                       "Do not record it with `outside-sent`"):
+            self.assertIn(needle, section, needle)
+        commands = body.split("\n## Commands\n")[1].split("\n## ")[0]
+        for needle in ("python3 -m ujf sent-check --json-file <file>",
+                       "python3 -m ujf outside-sent --json-file <file>", "It writes nothing",
+                       "python3 -m ujf outside-undo --app <application_id>"):
+            self.assertIn(needle, commands, needle)
+        self.assertIn("python3 -m ujf sent-check --json-file <file>", flat("ojp"))
+        self.assertIn("python3 -m ujf outside-sent --json-file <file>", flat("ojp"))
+
+    def test_ojp_checks_the_filter_lines_where_the_site_shows_the_value(self):
+        body = flat("ojp")
+        for needle in ("`search_terms`, `job_filters`",
+                       "where OnlineJobs shows the value",
+                       'A line it does not show is "unknown", never a miss',
+                       "only order the results",
+                       "never reject a job, never change its call and never narrow a search"):
+            self.assertIn(needle, body, needle)
+
     def test_judging_makes_no_save_job_call_before_the_end(self):
         body = text("job-judging")
         before, batch = body.split("\n## The end-of-run batch\n")
@@ -338,5 +496,5 @@ class T54VersionTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         v = {json.loads((root / "plugins" / p / ".claude-plugin" / "plugin.json").read_text())["version"]
              for p in ("uxie-job-factory", "uxie-job-factory-ojp")}
-        self.assertEqual(v, {"0.2.2"})
-        self.assertIn("**Status:** version 0.2.2,", (root / "README.md").read_text())
+        self.assertEqual(v, {"0.2.3"})
+        self.assertIn("**Status:** version 0.2.3,", (root / "README.md").read_text())

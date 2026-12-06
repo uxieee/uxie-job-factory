@@ -32,7 +32,21 @@ Ask for: skills, tools really used, tools being learned, things done, adjectives
 
 Each settings file holds the JSON value itself.
 
-## 3. Goal and rate
+## 3. Standing answers
+
+Ask these once, so a job post that asks for one of them does not stop a run each time. Save them together with `python3 -m ujf worksheet set --json-file <file>`, as one object under the key `standing_answers`:
+
+- `main_tool` and `main_tool_first_year`: their main tool, and the first year they used it.
+- `can_do_without_client_example`: tools or kinds of work they can do, with no client example yet.
+- `takes_full_time`: whether they take full-time work.
+- `records_video_when_asked`: whether they record a video when a post asks for one.
+- `rate_negotiable`: whether their rate is negotiable.
+
+The file looks like `{"standing_answers": {"main_tool": "<tool>", "main_tool_first_year": <year>, "takes_full_time": <true or false>}}`, with the other keys beside those. Where an answer is more than yes or no, save it in the user's own words. Leave out a key they did not answer. Saving replaces the whole object, so to change one answer, read `worksheet list` and save them all again.
+
+Say what these do. A standing answer settles a must-have without asking again: the requirement counts as one the user has, and "I can do" wording is allowed. It is never a proof point. "I built this for a client" still needs one, and a question that asks for a past example gets a real one or an honest "I can do this".
+
+## 4. Goal and rate
 
 Ask, and save each with `python3 -m ujf settings set <key> --json-file <file>`:
 
@@ -46,13 +60,23 @@ Ask, and save each with `python3 -m ujf settings set <key> --json-file <file>`:
 
 Offer `settings set freelancer_plus_reminder_at` if they want that reminder.
 
-## 4. Upwork
+## 5. Your own filter lines
+
+Ask whether the user has their own lines for which jobs to see first. Ask about each of these: the most proposals a job may have, a budget range, whether the client must have hired before, roles to avoid, and anything else.
+
+- Write each answer as one plain line in the user's words, such as "Under 10 proposals", "Client has hired before", "Fixed price $200 to $600" or "No developer roles".
+- Save the list with `python3 -m ujf settings set job_filters --json-file <file>`. The file holds a JSON list of the lines.
+- Never fill in a line the user did not give, and do not suggest a number. If they have none, save an empty list.
+
+Say what the lines do. They only set the order of results: jobs that pass every line are shown first. They never reject a job, never change its call and never narrow a search.
+
+## 6. Upwork
 
 Guide the Upwork MCP login (`/mcp`, then the Upwork server). Then read live: `get_account`, `get_profile` action `get`, `get_freelancer_financials` actions `summary` and `connects_balance`, and `list_contracts` for contracts. Show what you read. Do not save live account facts as settings.
 
-If the user does not use Upwork, skip steps 4 and 5.
+If the user does not use Upwork, skip steps 6 and 7.
 
-## 5. Disintermediation policy
+## 7. Disintermediation policy
 
 Show the policy text as Upwork's tools give it, in full. Do not write it from memory. Ask whether they have read and understood it. Only after the user says yes:
 
@@ -61,19 +85,19 @@ Show the policy text as Upwork's tools give it, in full. Do not write it from me
 
 If they do not say yes, skip it and say what it blocks.
 
-## 6. OnlineJobs
+## 8. OnlineJobs
 
 Ask which mode and save it with `settings set ojp_mode`: `connected`, `paste` or `none`. Say once that OnlineJobs' terms ban automated means and the risk is theirs.
 
 - **connected:** needs Node, Chrome and chrome-devtools-mcp, and was built and tested on macOS. Ask them to install the `uxie-job-factory-ojp` plugin from the same marketplace, then run `/uxie-job-factory-ojp:ojp-connect`. If it will not run, offer paste mode.
 - **paste:** they paste links or text and send by hand.
 
-## 7. Apply Points and Contact Info (OnlineJobs users)
+## 9. Apply Points and Contact Info (OnlineJobs users)
 
 - Explain what `rules/ojp-apply.md` says about Apply Points, ask how many they want to spend each time, and save it with `settings set ap_policy`.
 - Draft the Contact Info box from details the user gives. They paste it on OnlineJobs themselves; there is no tool that writes it. Use no email or phone number the user did not give you for this.
 
-## 8. Old history
+## 10. Old history
 
 Ask if they have old application logs (an Upwork JSONL file or an OnlineJobs spreadsheet). If so:
 

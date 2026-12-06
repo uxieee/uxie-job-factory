@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
-from typing import List, Optional
+from typing import Any, List, Optional
 
 ALLOWED = {
     "drafted": {"approved"},
@@ -15,6 +16,9 @@ ALLOWED = {
 
 # Empty read-backs needed before an application counts as not sent (lists can lag).
 _CHECKS_TO_FAIL = 2
+# An application that reached the site: marked sent, or given a sent event by hand.
+_WENT_OUT = ("(a.state = 'sent' OR EXISTS (SELECT 1 FROM events e "
+             "WHERE e.application_id = a.id AND e.stage = 'sent'))")
 
 
 def _now() -> str:
@@ -169,10 +173,13 @@ def expected_style(conn: sqlite3.Connection, job_pk: int) -> Optional[str]:
 
 def _live_assignments(conn: sqlite3.Connection, site: str) -> dict:
     """How many jobs on this site hold each style. A draft marked dead before it was ever
-    sent was thrown away; a sent one that later died still went out, so it still counts."""
+    sent was thrown away; a sent one that later died still went out, so it still counts.
+    A job whose send was made outside the plugin holds none: no letter in its style went out."""
     rows = conn.execute(
         "SELECT j.style, COUNT(*) AS n FROM jobs j WHERE j.site = ? AND j.style IS NOT NULL "
         "AND COALESCE(j.call, '') NOT IN (%s) "
+        "AND NOT EXISTS (SELECT 1 FROM applications o WHERE o.job_pk = j.id "
+        " AND o.sent_by IS NOT NULL) "
         "AND NOT EXISTS (SELECT 1 FROM applications a JOIN events e ON e.application_id = a.id "
         " WHERE e.stage = 'dead' AND a.state <> 'sent' "
         " AND a.id = (SELECT MAX(b.id) FROM applications b WHERE b.job_pk = j.id)) "
@@ -246,6 +253,19 @@ def _retire_older_drafts(conn: sqlite3.Connection, job_pk: int, keep: int) -> No
         _insert_event(conn, row["id"], "dead", "user", now)
 
 
+def _refuse_second_sent(conn: sqlite3.Connection, app_id: int) -> None:
+    """One sent application per job: a leftover draft is not a second send."""
+    other = conn.execute(
+        "SELECT a.id, a.sent_by FROM applications a WHERE a.id <> ? AND a.job_pk = "
+        "(SELECT job_pk FROM applications WHERE id = ?) AND " + _WENT_OUT
+        + " ORDER BY a.id LIMIT 1", (app_id, app_id)).fetchone()
+    if other is not None:
+        hint = (" If that one is a wrong outside record, take it back first: "
+                "ujf outside-undo --app %d" % other["id"]) if other["sent_by"] else ""
+        raise ValueError("this job already has a sent application (%d), so a second one is "
+                         "not recorded.%s" % (other["id"], hint))
+
+
 def record_sent(conn: sqlite3.Connection, app_id: int, site_ref: object) -> str:
     """A send already proven by a read-back on the site: drafted or approved to sent.
 
@@ -264,6 +284,8 @@ def record_sent(conn: sqlite3.Connection, app_id: int, site_ref: object) -> str:
                 "sent needs a drafted, approved or sent application; this one is %s" % old)
         if _is_dead(conn, app_id):
             raise ValueError("application %s is dead (retired); it cannot be marked sent" % app_id)
+        if old != "sent":
+            _refuse_second_sent(conn, app_id)
         if old == "sent":
             have = conn.execute("SELECT site_ref FROM applications WHERE id = ?",
                                 (app_id,)).fetchone()["site_ref"]
@@ -351,6 +373,7 @@ def paste_sent(conn: sqlite3.Connection, app_id: int) -> str:
         if row["state"] != "drafted":
             raise ValueError("paste-sent needs a drafted application; this one is %s"
                              % row["state"])
+        _refuse_second_sent(conn, app_id)
         now = _now()
         cur = conn.execute(
             "UPDATE applications SET state = 'sent', sent_at = ? "
@@ -359,6 +382,349 @@ def paste_sent(conn: sqlite3.Connection, app_id: int) -> str:
             raise ValueError("application %s changed while updating" % app_id)
         _insert_event(conn, app_id, "sent", "user", now)
     return "sent"
+
+
+# -- sends made outside the plugin ----------------------------------------------
+SITES = ("upwork", "ojp")
+_COST_UNITS = {"upwork": "connects", "ojp": "ap"}
+_NOT_SAID = "not said"  # sent_by when the caller gave none: the column itself marks the row
+_FUNNEL_AFTER_SENT = ("viewed", "replied", "interview", "hired")
+
+
+def _site(site: Any) -> str:
+    if site not in SITES:
+        raise ValueError("site must be upwork or ojp")
+    return site
+
+
+def _name(name: str, value: Any, numbers: bool = False) -> str:
+    """A non-blank string, stripped. A job id may also come as a whole number."""
+    if numbers and type(value) is int:
+        value = str(value)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("%s must be a non-blank string" % name)
+    return value.strip()
+
+
+def _bare(site: str, text: str) -> str:
+    """An Upwork job id without its URL dressing: "~02<number>" (and the older "~01<number>")
+    is the number. Imported history kept the "~" spelling; judge record stores the number."""
+    if site != "upwork":
+        return text
+    bare = text.lstrip("~")
+    if text.startswith("~") and re.fullmatch(r"0[12]\d+", bare, re.ASCII):
+        bare = bare[2:]
+    return bare
+
+
+def _job_key(site: str, job_id: Any) -> str:
+    """The job id in the one form used for matching and for new rows."""
+    key = _bare(site, _name("job_id", job_id, numbers=True))
+    if not key:
+        raise ValueError("job_id must be a non-blank string")
+    if site == "ojp" and not re.fullmatch(r"\d+", key, re.ASCII):
+        raise ValueError("an OnlineJobs job_id is a number (jobId). The thread hash goes in "
+                         "site_ref.")
+    return key
+
+
+def _spellings(site: str, key: str) -> tuple:
+    """Every way a stored job id may spell this job."""
+    if site != "upwork":
+        return (key,)
+    return (key, "~" + key, "~01" + key, "~02" + key)
+
+
+def _job_row(conn: sqlite3.Connection, site: str, key: str) -> Optional[sqlite3.Row]:
+    spellings = _spellings(site, key)
+    return conn.execute(
+        "SELECT * FROM jobs WHERE site = ? AND job_id IN (%s) ORDER BY id LIMIT 1"
+        % ",".join("?" * len(spellings)), (site,) + spellings).fetchone()
+
+
+def _optional_text(name: str, value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("%s must be text" % name)
+    return value if value.strip() else None
+
+
+def _amount(name: str, value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value < 0):
+        raise ValueError("%s must be a number of 0 or more, or null" % name)
+    return value
+
+
+_ZONE = re.compile(r"(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(?:([Zz])|([+-]\d{2}):?(\d{2})?)?$")
+
+
+def _iso_text(value: str) -> str:
+    """A time as datetime.fromisoformat reads it on every Python from 3.9: "Z", "+0800" and
+    "+08" become "+00:00" and "+08:00", and fractions of a second are dropped."""
+    def fix(found):
+        clock, zulu, hours, minutes = found.groups()
+        if zulu:
+            return clock + "+00:00"
+        return clock + ("%s:%s" % (hours, minutes or "00") if hours else "")
+    return _ZONE.sub(fix, value.strip(), count=1)
+
+
+def _utc_time(value: Any) -> str:
+    """An ISO time as the stored UTC form. A time with no zone is read as UTC."""
+    problem = "sent_at must be an ISO time such as 2026-12-05T08:30:00Z"
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(problem)
+    try:
+        moment = datetime.fromisoformat(_iso_text(value))
+    except ValueError:
+        raise ValueError(problem) from None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _link_names_job(site: str, link: str, key: str) -> bool:
+    """True when the address carries this job id as a whole id, not as part of a longer one."""
+    lead = r"(?<![0-9A-Za-z])(?:~0[12]|~)?" if site == "upwork" else r"(?<![0-9])"
+    return re.search(lead + re.escape(key) + r"(?![0-9A-Za-z])", link) is not None
+
+
+def _recorded_send(conn: sqlite3.Connection, site: str, key: str,
+                   site_ref: str) -> Optional[sqlite3.Row]:
+    """The application that already stands for this send, with by_ref saying how it matched:
+    it holds this site ref, or it is a send for this job on this site."""
+    row = conn.execute(
+        "SELECT a.id, a.job_pk, a.state, a.site_ref, 1 AS by_ref FROM applications a "
+        "JOIN jobs j ON j.id = a.job_pk WHERE j.site = ? AND a.site_ref = ? "
+        "ORDER BY a.id LIMIT 1", (site, site_ref)).fetchone()
+    if row is not None:
+        return row
+    spellings = _spellings(site, key)
+    return conn.execute(
+        "SELECT a.id, a.job_pk, a.state, a.site_ref, 0 AS by_ref FROM applications a "
+        "JOIN jobs j ON j.id = a.job_pk WHERE j.site = ? AND j.job_id IN (%s) AND %s "
+        "ORDER BY a.id LIMIT 1" % (",".join("?" * len(spellings)), _WENT_OUT),
+        (site,) + spellings).fetchone()
+
+
+def _refuse_swapped(conn: sqlite3.Connection, site: str, key: str, site_ref: str) -> None:
+    """A job id that is on file as a site ref, or a site ref that is on file as a job id,
+    means the two were passed the wrong way round."""
+    as_ref = conn.execute(
+        "SELECT 1 FROM applications a JOIN jobs j ON j.id = a.job_pk "
+        "WHERE j.site = ? AND a.site_ref = ?", (site, key)).fetchone()
+    as_job = _job_row(conn, site, _bare(site, site_ref)) if _bare(site, site_ref) else None
+    if as_ref is not None or as_job is not None:
+        raise ValueError(
+            "job_id and site_ref look swapped: %s is on file as a %s. job_id is the job's "
+            "own id and site_ref is the proposal id or thread hash."
+            % ((key, "site ref") if as_ref is not None else (site_ref, "job id")))
+
+
+def sent_check(conn: sqlite3.Connection, site: str, seen: Any) -> dict:
+    """Compare the site's own list of sent proposals with the tracker. Writes nothing.
+
+    seen: [{"job_id", "site_ref"}], as read off the site. An entry is tracked when a sent
+    application exists for that job on this site, or one already holds that site ref.
+    Upwork job ids match in any spelling; an untracked one comes back as the plain number.
+    """
+    _site(site)
+    if not isinstance(seen, list):
+        raise ValueError("seen must be a list of {job_id, site_ref} objects")
+    untracked, tracked = [], 0
+    for entry in seen:
+        if not isinstance(entry, dict):
+            raise ValueError("seen must be a list of {job_id, site_ref} objects")
+        key = _job_key(site, entry.get("job_id"))
+        site_ref = _name("site_ref", entry.get("site_ref"))
+        if _recorded_send(conn, site, key, site_ref) is not None:
+            tracked += 1
+            continue
+        _refuse_swapped(conn, site, key, site_ref)
+        untracked.append({"job_id": key, "site_ref": site_ref})
+    return {"tracked": tracked, "untracked": untracked}
+
+
+def record_outside_sent(conn: sqlite3.Connection, site: str, job_id: Any, site_ref: Any,
+                        label: Any, link: Any = None, sent_at: Any = None, bid: Any = None,
+                        cost: Any = None, cost_unit: Any = None, text: Any = None,
+                        sent_by: Any = None) -> dict:
+    """Record a send the user made outside the plugin, by hand on the site or with another tool.
+
+    It records what already happened and allows nothing: no state moves, no waiting item is
+    read or changed, and no other application is touched. The new row starts as sent, with
+    no style (none was assigned) and a sent event, so it counts in the funnel and stays out
+    of the style comparison. A missing job row is made with no call, like imported history:
+    the plugin never judged it, and all six calls would claim it had. A job row that is
+    already there is not changed; a bid or cost that differs from it goes in the note.
+
+    The same site ref again is a no-op. A job that already has a sent application gets no
+    second one. A job whose own send is unconfirmed, or failed its read-back and was not
+    thrown away, is refused: that send is most likely the one the site is showing.
+
+    Upwork needs the job's own link, and on either site a link must carry the job id, so a
+    proposal id or thread hash passed as the job id is refused.
+    """
+    _site(site)
+    key = _job_key(site, job_id)
+    site_ref = _name("site_ref", site_ref)
+    label = _name("label", label)
+    link = (_optional_text("link", link) or "").strip() or None
+    text = _optional_text("text", text)
+    sent_by = (_optional_text("sent_by", sent_by) or "").strip() or None
+    bid, cost = _amount("bid", bid), _amount("cost", cost)
+    if cost_unit is not None and cost_unit != _COST_UNITS[site]:
+        raise ValueError("cost_unit for %s is %s" % (site, _COST_UNITS[site]))
+    cost_unit = _COST_UNITS[site] if cost is not None else None  # no unit without a cost
+    if site == "upwork" and link is None:
+        raise ValueError("an Upwork record needs link, the job's own address "
+                         "(marketplaceJobPosting.url). It is checked against job_id.")
+    if link is not None and not _link_names_job(site, link, key):
+        raise ValueError("the link does not hold job id %s. Check that job_id and site_ref "
+                         "are not swapped." % key)
+    when = _now() if sent_at is None else _utc_time(sent_at)
+    note = "Sent outside the plugin (%s)." % sent_by if sent_by else "Sent outside the plugin."
+    if sent_at is None:
+        note += " No sent time was given, so the sent time is the time it was recorded."
+
+    # IMMEDIATE, so two sessions recording the same send cannot both find nothing.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        out = _outside_sent(conn, site, key, site_ref, label, link, when, bid, cost,
+                            cost_unit, text, sent_by or _NOT_SAID, note)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return out
+
+
+def _outside_sent(conn, site, key, site_ref, label, link, when, bid, cost, cost_unit,
+                  text, sent_by, note) -> dict:
+    have = _recorded_send(conn, site, key, site_ref)
+    if have is not None:
+        out = {"application_id": have["id"], "job_pk": have["job_pk"], "state": have["state"],
+               "created": False}
+        if not have["by_ref"]:
+            out["note"] = ("This job already has a sent application (%d), so nothing was "
+                           "added." % have["id"])
+            if have["site_ref"] is None:
+                out["note"] += (" It holds no site ref yet. To store this one: "
+                                "ujf sent --app %d --site-ref %s" % (have["id"], site_ref))
+        return out
+    _refuse_swapped(conn, site, key, site_ref)
+    job = _job_row(conn, site, key)
+    draft, made_job = None, 0
+    if job is None:
+        made_job = 1
+        job_pk = conn.execute(
+            "INSERT INTO jobs (site, job_id, link, label, bid, cost, cost_unit) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (site, key, link, label, bid, cost, cost_unit)).lastrowid
+    else:
+        job_pk = job["id"]
+        waiting = conn.execute(
+            "SELECT id FROM applications WHERE job_pk = ? AND state IN ('approved', 'unknown') "
+            "ORDER BY id LIMIT 1", (job_pk,)).fetchone()
+        if waiting is not None:
+            raise ValueError(
+                "application %d for this job is unconfirmed, and it is most likely this send. "
+                "Finish its read-back first: ujf readback --app %d --found true"
+                % (waiting["id"], waiting["id"]))
+        # Two empty read-backs made it failed, but lists can lag: a send now on the site is
+        # most likely that one. Its own path keeps its style; an outside row would lose it.
+        failed = conn.execute(
+            "SELECT a.id FROM applications a WHERE a.job_pk = ? AND a.state = 'failed' "
+            "AND NOT EXISTS (SELECT 1 FROM events e WHERE e.application_id = a.id "
+            " AND e.stage = 'dead') ORDER BY a.id DESC LIMIT 1", (job_pk,)).fetchone()
+        if failed is not None:
+            raise ValueError(
+                "application %d for this job failed its read-back, and the site now shows a "
+                "send. If that is the plugin's letter, save it again with ujf draft (the "
+                "failed row comes back as drafted), then run: ujf sent --app %d --site-ref %s "
+                "so its style counts. If the user sent a different letter by hand, mark the "
+                "failed one dead first: ujf event --app %d --stage dead --source user"
+                % (failed["id"], failed["id"], site_ref, failed["id"]))
+        # A job row that is already there is not changed, so taking this record back
+        # leaves no trace. What differs from it is kept in the note instead.
+        if bid is not None and job["bid"] != bid:
+            note += " Bid as sent: %g." % bid
+        if cost is not None and job["cost"] != cost:
+            note += " Cost as sent: %g %s." % (cost, cost_unit)
+        draft = conn.execute(
+            "SELECT a.id FROM applications a WHERE a.job_pk = ? AND a.state = 'drafted' "
+            "AND NOT EXISTS (SELECT 1 FROM events e WHERE e.application_id = a.id) "
+            "ORDER BY a.id DESC LIMIT 1", (job_pk,)).fetchone()
+    app_id = conn.execute(
+        "INSERT INTO applications (job_pk, state, text_sent, notes, sent_at, site_ref, sent_by, "
+        "made_job) VALUES (?, 'sent', ?, ?, ?, ?, ?, ?)",
+        (job_pk, text, note, when, site_ref, sent_by, made_job)).lastrowid
+    _insert_event(conn, app_id, "sent", site, when)
+    out = {"application_id": app_id, "job_pk": job_pk, "state": "sent", "created": True}
+    if draft is not None:
+        out["draft"] = draft["id"]
+    return out
+
+
+def undo_outside_sent(conn: sqlite3.Connection, app_id: int) -> dict:
+    """Take back a wrong outside record. Only a row that outside-sent made can be removed.
+
+    The row and its sent event go. The job row goes too only when that same record made it
+    and nothing else has used it since: no other application, no picked or rejected opening,
+    no call, no style, no reading. A record with a later stage, money or a contract on it
+    reached a client, so it is kept. So is one the user edited on the page.
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute("SELECT * FROM applications WHERE id = ?", (app_id,)).fetchone()
+        if row is None:
+            raise ValueError("no application %s" % app_id)
+        if row["sent_by"] is None:
+            raise ValueError("application %s was not recorded with outside-sent, so it is not "
+                             "removed here" % app_id)
+        later = [r["stage"] for r in conn.execute(
+            "SELECT stage FROM events WHERE application_id = ? ORDER BY id", (app_id,))
+            if r["stage"] in _FUNNEL_AFTER_SENT]
+        if later or row["earned"] is not None or row["contract_id"] is not None:
+            raise ValueError("application %s has later history (%s), so it is a real send and "
+                             "is kept" % (app_id, ", ".join(later) or "money or a contract"))
+        # The page logs each edit by row id. Removing the row would leave those lines
+        # behind, and a later application could be given the same id.
+        edited = [r["field"] for r in conn.execute(
+            "SELECT DISTINCT field FROM edits WHERE tbl = 'applications' AND row_id = ? "
+            "ORDER BY field", (app_id,))]
+        if edited:
+            raise ValueError(
+                "application %s was edited on the page (%s), so it is kept. To clear a wrong "
+                "record by hand, mark it dead: ujf event --app %s --stage dead --source user, "
+                "and say in its note that it was recorded by mistake."
+                % (app_id, ", ".join(edited), app_id))
+        linked = (conn.execute("SELECT 1 FROM hooks WHERE application_id = ?",
+                               (app_id,)).fetchone()
+                  or conn.execute("SELECT 1 FROM actions WHERE application_id = ?",
+                                  (app_id,)).fetchone())
+        if linked is not None:
+            raise ValueError("application %s is linked to an opening or a numbered item, so it "
+                             "is kept" % app_id)
+        conn.execute("DELETE FROM events WHERE application_id = ?", (app_id,))
+        conn.execute("DELETE FROM applications WHERE id = ?", (app_id,))
+        job_removed = False
+        if row["made_job"]:
+            job_removed = conn.execute(
+                "DELETE FROM jobs WHERE id = ? AND call IS NULL AND judged_at IS NULL "
+                "AND style IS NULL AND reading IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_pk = jobs.id) "
+                "AND NOT EXISTS (SELECT 1 FROM hooks h WHERE h.job_pk = jobs.id)",
+                (row["job_pk"],)).rowcount == 1
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    return {"removed": app_id, "job_removed": job_removed}
 
 
 def stuck(conn: sqlite3.Connection) -> List[sqlite3.Row]:
@@ -416,9 +782,11 @@ def _stages(conn: sqlite3.Connection, hook: dict) -> List[str]:
     app_id = hook["application_id"]
     if app_id is None:
         # Picked before the draft existed: take the job's newest application that was sent.
+        # A send made outside the plugin did not carry this opening, so it is not that one.
         row = conn.execute(
             "SELECT MAX(a.id) FROM applications a JOIN events e ON e.application_id = a.id "
-            "WHERE a.job_pk = ? AND e.stage = 'sent'", (hook["job_pk"],)).fetchone()
+            "WHERE a.job_pk = ? AND e.stage = 'sent' AND a.sent_by IS NULL",
+            (hook["job_pk"],)).fetchone()
         app_id = row[0]
     return [r["stage"] for r in conn.execute(
         "SELECT stage FROM events WHERE application_id = ? ORDER BY id", (app_id,))]
